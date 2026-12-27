@@ -124,8 +124,9 @@ VIEWS.discover = function () {
     });
     if (state.chip === 'recent') { out.sort(function (a, b) { return String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')); }); }
     var l = $('#list');
-    l.innerHTML = out.length ? '<div class="grid">' + out.map(card).join('') + '</div>' : emptyArt('search', esc(t('empty')));
+    l.innerHTML = out.length ? '<div class="grid">' + out.map(card).join('') + '</div>' : emptyArt('search', esc(t(rows.length ? 'nofit' : 'empty'))) + (rows.length ? '' : '<button class="btn hot wide" id="inv">' + esc(t('invite')) + '</button>');
     bindCards(l, rows);
+    on('#inv', invite, l);
   }
   guard(async function () {
     rows = await api.discover(filters());
@@ -148,6 +149,13 @@ VIEWS.discover = function () {
     });
   });
 };
+async function invite() {
+  var url = location.origin + location.pathname;
+  try {
+    if (navigator.share) { await navigator.share({ title: window.CONFIG.APP_NAME, text: t('invitetext'), url: url }); }
+    else { await navigator.clipboard.writeText(url); toast(t('copied')); }
+  } catch (e) { /* share sheet closed */ }
+}
 function ago(d) {
   var m = Math.max(1, Math.round((Date.now() - new Date(d).getTime()) / 60000));
   var f = new Intl.RelativeTimeFormat(lang, { numeric: 'always', style: 'short' });
