@@ -103,6 +103,13 @@
       try { await q(sb.from('photos').insert({ user_id: me, position: position, url: url, thumb_url: url, blur_data: await tiny(blob) })); }
       catch (e) { await sb.storage.from(C.PHOTO_BUCKET).remove([path]); throw e; }
     },
+    /* next = the photo that becomes the main one, when the main one is removed */
+    async removePhoto(photo, next) {
+      await q(sb.from('photos').delete().eq('id', photo.id));
+      if (next) { await q(sb.from('photos').update({ position: 0 }).eq('id', next.id)); }
+      var file = photo.url.split('/' + C.PHOTO_BUCKET + '/')[1];
+      if (file) { await sb.storage.from(C.PHOTO_BUCKET).remove([file]); }
+    },
     /* the database picks the pose and the file name */
     startVerify: async function () { var r = await q(sb.rpc('start_verification')); return r[0]; },
     sendSelfie: function (path, blob) { return put(C.VERIFY_BUCKET, path, blob); },

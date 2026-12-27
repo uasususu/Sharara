@@ -174,6 +174,32 @@ function showCamera(req) {
   }, d);
 }
 
+/* a confirm step, so a stray tap never deletes anything */
+function removeSheet(list, id) {
+  var photo = list.filter(function (x) { return String(x.id) === id; })[0];
+  var s = sheet('<div class="spread"><h2>' + esc(t('removeq')) + '</h2>' + closeBtn() + '</div><img class="rmpic" alt="" src="' + esc(photo.url) + '">' +
+    (photo.position === 0 && state.me.is_verified ? '<p class="muted center">' + esc(t('rmverified')) + '</p>' : '') +
+    '<button type="button" class="btn hot wide" id="yes">' + esc(t('removephoto')) + '</button><button type="button" class="btn link wide" data-close>' + esc(t('cancel')) + '</button>');
+  on('#yes', function (b) {
+    b.disabled = true;
+    guard(async function () {
+      var next = null, others = list.filter(function (x) { return x !== photo; });
+      if (photo.position === 0) {
+        for (var i = 0; i < others.length && !next; i++) {
+          var blob = await fetch(others[i].url).then(function (r) { return r.ok ? r.blob() : null; }).catch(function () { return null; });
+          if (blob && (await hasFace(blob))) { next = others[i]; }
+        }
+      }
+      await api.removePhoto(photo, next);
+      s.remove();
+      forget();
+      state.me = await api.me();
+      if (photo.position === 0 && !next && others.length) { toast(t('rmnomain')); }
+      go('profile');
+    }).then(function (ok) { if (!ok) { b.disabled = false; } });
+  }, s);
+}
+
 VIEWS.profile = function () {
   var m = state.me;
   function fieldRow(k, html) { return '<div class="field"><small>' + esc(t(k)) + '</small>' + html + '</div>'; }
@@ -183,8 +209,9 @@ VIEWS.profile = function () {
   var seq = state.nav;
   function photos() { return fresh('photos', api.photos, function (list) {
     if (seq !== state.nav) { return; }
-    $('#ph').innerHTML = list.map(function (x) { return '<div class="pcard"><img alt="" src="' + esc(x.url) + '"></div>'; }).join('') +
+    $('#ph').innerHTML = list.map(function (x) { return '<button type="button" class="pcard" data-ph="' + esc(x.id) + '" aria-label="' + esc(t('removephoto')) + '"><img alt="" src="' + esc(x.url) + '"><span class="rm">' + icon('x', 'sm') + '</span></button>'; }).join('') +
       (list.length < 4 ? '<button type="button" class="pcard add" id="ad">' + icon('plus') + esc(t('addphoto')) + '</button>' : '');
+    on('[data-ph]', function (el) { removeSheet(list, el.getAttribute('data-ph')); }, $('#ph'));
     on('#ad', function () { pickFile(false, async function (b) { var used = list.map(function (x) { return x.position; }); if (!list.some(function (x) { return x.position === 0; }) && !(await hasFace(b))) { toast(t('noface')); return; } await api.addPhoto(b, [0, 1, 2, 3].filter(function (n) { return used.indexOf(n) < 0; })[0]); state.me = await api.me(); await photos(); }); });
   }); }
   guard(photos);

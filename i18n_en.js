@@ -164,5 +164,9 @@ window.I18N.en={
  "camblocked": "The camera didn't open. Allow camera access, or use your phone camera.",
  "phonecam": "Use phone camera",
  "noface": "Your main photo needs to show your face.",
+ "removephoto": "Remove photo",
+ "removeq": "Remove this photo?",
+ "rmverified": "This is your main photo, so you will need to verify again.",
+ "rmnomain": "Add a main photo with your face so people can see you.",
  "pose_two": "Hold up 2 fingers"
 };
