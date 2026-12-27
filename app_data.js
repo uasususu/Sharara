@@ -29,6 +29,14 @@
       await q(sb.storage.from(bucket).upload(path, blob, { contentType: 'image/jpeg' }));
       return path;
     }
+    /* 10x13 pixel copy of the main photo: enough for a teaser, too small to recognise anyone */
+    async function tiny(blob) {
+      var bmp = await createImageBitmap(blob), c = document.createElement('canvas');
+      c.width = 10; c.height = 13;
+      var k = Math.max(c.width / bmp.width, c.height / bmp.height);
+      c.getContext('2d').drawImage(bmp, (c.width - bmp.width * k) / 2, (c.height - bmp.height * k) / 2, bmp.width * k, bmp.height * k);
+      return c.toDataURL('image/jpeg', 0.6);
+    }
     return {
       async session() { var s = (await sb.auth.getSession()).data.session; me = s ? s.user.id : null; return s ? { id: me, email: s.user.email, provider: (s.user.app_metadata || {}).provider } : null; },
       login: function (email, password) { return q(sb.auth.signInWithPassword({ email: email, password: password })); },
@@ -68,7 +76,9 @@
         var ent = await q(sb.from('entitlements').select('*').eq('user_id', me).maybeSingle()) || {};
         var premium = !!ent.premium_until && new Date(ent.premium_until) > new Date();
         var p = premium ? await profilesById(rows.map(function (r) { return r.liker_id; })) : {};
-        return { premium: premium, roses: ent.roses || 0, boosts: ent.boosts || 0, count: rows.length, people: rows.map(function (r) { return p[r.liker_id]; }).filter(Boolean) };
+        var blurs = [];
+        if (!premium && rows.length) { var b = await sb.rpc('liker_blurs'); if (!b.error && b.data) { blurs = b.data.map(function (x) { return x.blur_data; }); } }
+        return { blurs: blurs, premium: premium, roses: ent.roses || 0, boosts: ent.boosts || 0, count: rows.length, people: rows.map(function (r) { return p[r.liker_id]; }).filter(Boolean) };
       },
       async matches() {
         var rows = await q(sb.from('matches').select('*').or('user_a.eq.' + me + ',user_b.eq.' + me).order('created_at', { ascending: false }));
@@ -91,7 +101,7 @@
         var path = await upload(C.PHOTO_BUCKET, blob);
         var url = sb.storage.from(C.PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
         await q(sb.from('photos').insert({ user_id: me, position: position, url: url, thumb_url: url }));
-        if (position === 0) { await sb.from('profiles').update({ thumb_url: url }).eq('id', me); }
+        if (position === 0) { await sb.from('profiles').update({ thumb_url: url, blur_data: await tiny(blob) }).eq('id', me); }
       },
       async verify(blob, pose) {
         var path = await upload(C.VERIFY_BUCKET, blob);

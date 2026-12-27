@@ -7,11 +7,17 @@ VIEWS.likes = function () {
   guard(async function () {
     var d = await api.likes();
     if (seq !== state.nav) { return; }
-    /* free users get only the number, never names or photos */
+    /* free users see only tiny blurred pictures: no names, ids or real photos */
+    var tiles = '';
+    for (var i = 0; !d.premium && i < Math.min(d.count, 6); i++) {
+      var pic = /^data:image\//.test(d.blurs[i] || '') ? '<img class="blur" alt="" src="' + esc(d.blurs[i]) + '">' : '<div class="blur">' + NOPHOTO + '</div>';
+      tiles += '<button type="button" class="pcard locked">' + pic + '<span class="lockic">' + icon('lock') + '</span><span class="nm"></span><span class="lk">' + esc(t('likedyou')) + '</span></button>';
+    }
     var body = !d.count ? empty('nolikes') : d.premium ? '<div class="grid">' + d.people.map(card).join('') + '</div>' :
-      '<div class="card center" style="padding:24px 16px">' + art('likes') + '<h2 style="margin-top:12px">' + d.count + '</h2><p class="muted">' + esc(t('likecount')) + '</p></div>';
+      '<div class="card spread"><b>' + esc(t(d.count === 1 ? 'onelike' : 'manylikes', { n: d.count })) + '</b><button class="btn hot" id="un">' + esc(t('seewho')) + '</button></div><div class="grid">' + tiles + '</div>';
     $('#list').innerHTML = body;
-    if (d.premium) { bindCards($('#list'), d.people); }
+    if (d.premium) { bindCards($('#list'), d.people); return; }
+    on('#un,.locked', function () { sheet('<div class="spread"><h2>Premium</h2>' + closeBtn() + '</div>' + art('likes') + '<p class="center">' + esc(t('premiumtext')) + '</p>'); });
   });
 };
 

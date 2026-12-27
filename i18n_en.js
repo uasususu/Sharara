@@ -124,5 +124,9 @@ window.I18N.en={
  "max5": "You can pick up to 5.",
  "myinterests": "Interests",
  "noprofile": "You're signed in, but your profile couldn't load.",
- "retry": "Try again"
+ "retry": "Try again",
+ "onelike": "1 person liked you",
+ "manylikes": "{n} people liked you",
+ "seewho": "See who",
+ "premiumtext": "Premium shows who liked you. It is not on sale yet."
 };
