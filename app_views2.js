@@ -244,7 +244,7 @@ VIEWS.profile = function () {
     $('#ph').innerHTML = list.map(function (x) { return '<button type="button" class="pcard" data-ph="' + esc(x.id) + '" aria-label="' + esc(t('removephoto')) + '"><img alt="" src="' + esc(x.url) + '"><span class="rm">' + icon('x', 'sm') + '</span></button>'; }).join('') +
       (list.length < 4 ? '<button type="button" class="pcard add" id="ad">' + icon('plus') + esc(t('addphoto')) + '</button>' : '');
     on('[data-ph]', function (el) { removeSheet(list, el.getAttribute('data-ph')); }, $('#ph'));
-    on('#ad', function () { pickFile(false, async function (b) { var used = list.map(function (x) { return x.position; }); if (!list.some(function (x) { return x.position === 0; }) && !(await hasFace(b))) { toast(t('noface')); return; } await api.addPhoto(b, [0, 1, 2, 3].filter(function (n) { return used.indexOf(n) < 0; })[0]); state.me = await api.me(); await photos(); }); });
+    on('#ad', function () { pickFile(false, async function (b) { var used = list.map(function (x) { return x.position; }); if (!(await hasFace(b))) { toast(t('noface')); return; } await api.addPhoto(b, [0, 1, 2, 3].filter(function (n) { return used.indexOf(n) < 0; })[0]); state.me = await api.me(); await photos(); }); });
   }); }
   guard(photos);
   guard(async function () { await checkVerify(false); });

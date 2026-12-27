@@ -163,7 +163,7 @@ window.I18N.en={
  "notifblocked": "Notifications are blocked in your phone's settings.",
  "camblocked": "The camera didn't open. Allow camera access, or use your phone camera.",
  "phonecam": "Use phone camera",
- "noface": "Your main photo needs to show your face.",
+ "noface": "Every photo needs to show your face.",
  "removephoto": "Remove photo",
  "removeq": "Remove this photo?",
  "rmverified": "This is your main photo, so you will need to verify again.",

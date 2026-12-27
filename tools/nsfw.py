@@ -1,4 +1,4 @@
-"""Removes sexually explicit profile photos.
+"""Removes profile photos that are sexually explicit or show no face.
 
 Model: GantMan/nsfw_model (MIT), converted to ONNX by iola1999/nsfw-detect-onnx.
 Runs on GitHub Actions. The repository is public, so it prints counts only.
@@ -10,7 +10,7 @@ import numpy as np
 import onnxruntime as ort
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from verify import Api
+from verify import Api, Faces
 
 MODEL_URL = "https://github.com/iola1999/nsfw-detect-onnx/releases/download/v1.0.0/model.onnx"
 MODEL_SHA = "7205637aef1a3956932670f28ce802538d8980741e747862f8dcb4b5a127c268"
@@ -46,7 +46,7 @@ def object_path(url):
 def all_photos(api):
     start = 0
     while True:
-        page = api.rows("GET", "/rest/v1/photos?select=id,url,thumb_url&order=created_at.asc,id.asc"
+        page = api.rows("GET", "/rest/v1/photos?select=id,user_id,url,thumb_url&order=created_at.asc,id.asc"
                                "&limit=500&offset=%d" % start)
         yield from page
         if len(page) < 500:
@@ -54,12 +54,19 @@ def all_photos(api):
         start += 500
 
 
-def run(api, model, seen, budget=400):
+def promote(api, user_id):
+    """If the main photo was removed, the next one takes its place."""
+    left = api.rows("GET", "/rest/v1/photos?select=id,position&order=position.asc&user_id=eq." + user_id)
+    if left and left[0]["position"] != 0:
+        api.rows("PATCH", "/rest/v1/photos?id=eq." + left[0]["id"], {"position": 0})
+
+
+def run(api, model, faces, seen, budget=400):
     """seen: keys of photos already checked. Returns (counts, new set of keys)."""
     done = {"checked": 0, "removed": 0, "errors": 0}
     keep = set()
     for p in list(all_photos(api)):
-        key = hashlib.sha256(("%s|%s|%s" % (p["id"], p["url"], p["thumb_url"])).encode()).hexdigest()
+        key = hashlib.sha256(("face1|%s|%s|%s" % (p["id"], p["url"], p["thumb_url"])).encode()).hexdigest()
         if key in seen:
             keep.add(key)
             continue
@@ -67,12 +74,16 @@ def run(api, model, seen, budget=400):
             continue
         try:
             paths = sorted({object_path(u) for u in (p["url"], p["thumb_url"]) if u})
-            bad = any(model.explicit(api.download(BUCKET, x)) >= LIMIT for x in paths)
+            files = [api.download(BUCKET, x) for x in paths]
+            bad = any(model.explicit(x) >= LIMIT for x in files)
+            if not bad:                    # paths are sorted; any one copy showing a face is enough
+                bad = not any(faces.find(x)[1] for x in files)
             done["checked"] += 1
             if bad:
                 api.call("DELETE", "/rest/v1/photos?id=eq." + p["id"])
                 api.call("DELETE", "/storage/v1/object/" + BUCKET, {"prefixes": paths})
                 done["removed"] += 1
+                promote(api, p["user_id"])
             else:
                 keep.add(key)
         except Exception as e:             # no details in a public log
@@ -90,7 +101,7 @@ if __name__ == "__main__":
     folder = os.environ.get("MODEL_DIR", "/tmp")
     state = os.path.join(os.environ.get("STATE_DIR", folder), "checked.txt")
     seen = set(open(state).read().split()) if os.path.exists(state) else set()
-    result, keep = run(Api(os.environ["SUPABASE_URL"], key), Model(folder), seen)
+    result, keep = run(Api(os.environ["SUPABASE_URL"], key), Model(folder), Faces(folder), seen)
     with open(state, "w") as f:
         f.write("\n".join(sorted(keep)))
     sys.exit(1 if result["errors"] else 0)

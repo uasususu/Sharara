@@ -32,7 +32,7 @@ jobs:
           key: checked-${{ github.run_id }}
           restore-keys: checked-
       - run: mkdir -p "$MODEL_DIR" /home/runner/state
-      - name: Remove explicit photos
+      - name: Remove explicit or faceless photos
         run: python tools/nsfw.py
         env:
           STATE_DIR: /home/runner/state
