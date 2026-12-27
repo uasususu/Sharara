@@ -143,7 +143,7 @@ VIEWS.discover = function () {
       /* no faces here on purpose: showing who liked you would give away the paid feature */
       var s = sheet('<div class="spread"><h2>' + esc(t('activity')) + '</h2>' + closeBtn() + '</div>' + (list.length ? list.map(function (n) {
         return '<div class="act"><span class="who">' + icon(n.type === 'message' ? 'chat' : 'heart', 'fill') + '</span><div style="flex:1">' + esc(t('n_' + n.type)) + '<div class="muted">' + esc(ago(n.created_at)) + '</div></div>' + (n.read_at ? '' : '<i class="live" style="background:var(--accent2)"></i>') + '</div>';
-      }).join('') : emptyArt('calm', esc(t('none')))) + '<button class="btn wide" id="see">' + esc(t('seeliked')) + '</button>');
+      }).join('') : emptyArt('bell', esc(t('noactivity')))) + '<button class="btn wide" id="see">' + esc(t('seeliked')) + '</button>');
       on('#see', function () { go('likes'); }, s);
     });
   });

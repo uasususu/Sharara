@@ -14,7 +14,7 @@ VIEWS.likes = function () {
       tiles += '<button type="button" class="pcard locked">' + pic + '<span class="lockic">' + icon('lock') + '</span><span class="nm"></span><span class="lk">' + esc(t('likedyou')) + '</span></button>';
     }
     var body = !d.count ? empty('nolikes') : d.premium ? '<div class="grid">' + d.people.map(card).join('') + '</div>' :
-      '<div class="card spread"><b>' + esc(t(d.count === 1 ? 'onelike' : 'manylikes', { n: d.count })) + '</b><button class="btn hot" id="un">' + esc(t('seewho')) + '</button></div><div class="grid">' + tiles + '</div>';
+      art('likes') + '<div class="card spread"><b>' + esc(t(d.count === 1 ? 'onelike' : 'manylikes', { n: d.count })) + '</b><button class="btn hot" id="un">' + esc(t('seewho')) + '</button></div><div class="grid">' + tiles + '</div>';
     $('#list').innerHTML = body;
     if (d.premium) { bindCards($('#list'), d.people); return; }
     on('#un,.locked', function () { sheet('<div class="spread"><h2>Premium</h2>' + closeBtn() + '</div>' + art('likes') + '<p class="center">' + esc(t('premiumtext')) + '</p>'); });
@@ -40,7 +40,7 @@ VIEWS.chat = function (m) {
     '<div style="flex:1"><b style="display:flex;align-items:center;gap:5px">' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? badge() : '') + '</b>' + (isLive(p) ? '<div class="muted" style="font-size:12px"><i class="live"></i>' + esc(t('activenow')) + '</div>' : '') + '</div>' +
     '<button class="plain" id="mo" aria-label="more">' + icon('more') + '</button></div>' +
     '<div class="msgs" id="ms"></div><div class="composer"><input id="tx" maxlength="1000" placeholder="' + esc(t('type')) + '"><button class="btn hot round" id="sd" aria-label="send">' + icon('send', 'fill') + '</button></div>');
-  var seq = state.nav, last = '';
+  var seq = state.nav, last = null;
   function day(d) { var x = new Date(d); return x.toDateString() === new Date().toDateString() ? t('today') : x.toLocaleDateString(lang, { day: 'numeric', month: 'short' }); }
   async function load() {
     var list = await api.messages(m.id);
@@ -48,7 +48,7 @@ VIEWS.chat = function (m) {
     if (seq !== state.nav || key === last) { return; }
     last = key;
     var prev = '';
-    $('#ms').innerHTML = list.map(function (x, i) {
+    $('#ms').innerHTML = !list.length ? emptyArt('wave', esc(t('sayhi', { n: p.name }))) : list.map(function (x, i) {
       var head = day(x.at), sep = head !== prev ? '<div class="day">' + esc(head) + '</div>' : '';
       prev = head;
       return sep + '<div class="bub' + (x.mine ? ' me' : '') + '"><div class="msg">' + esc(x.body) + '</div><div class="time">' + esc(new Date(x.at).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' })) + (x.mine && x.read && i === list.length - 1 ? ' • ' + esc(t('read')) : '') + '</div></div>';

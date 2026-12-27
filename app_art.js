@@ -14,6 +14,8 @@
     calm: '<path d="M130 34l56 20v42c0 34-24 54-56 64-32-10-56-30-56-64V54z" style="fill:' + W + '" stroke="' + T + '" stroke-width="3" stroke-linejoin="round"/><path d="M104 94l18 18 36-38" fill="none" stroke="' + C + '" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>' + spark(212, 46, 1) + spark(44, 128, .7),
     hello: person(130, 96, S, -4) + spark(62, 52, 1.2) + spark(206, 126, .9) + heart(200, 54, 1.6, C) + heart(58, 130, .9, C)
   };
+  ART.wave = '<path d="M62 46h136a18 18 0 0 1 18 18v52a18 18 0 0 1-18 18h-52l-34 28v-28H62a18 18 0 0 1-18-18V64a18 18 0 0 1 18-18z" style="fill:' + W + '" stroke="' + T + '" stroke-width="3" stroke-dasharray="9 8" stroke-linejoin="round"/>' + heart(130, 92, 2.6, C) + spark(226, 40, 1) + spark(38, 142, .7);
+  ART.bell = '<path d="M92 128V86a38 38 0 0 1 76 0v42l16 16H76z" style="fill:' + W + '" stroke="' + T + '" stroke-width="4" stroke-linejoin="round"/><path d="M116 156a15 15 0 0 0 28 0M130 48V34" fill="none" stroke="' + T + '" stroke-width="4" stroke-linecap="round"/>' + heart(130, 108, 2, C) + spark(198, 56, 1) + spark(58, 66, .8);
   window.art = function (n) { return svg(ART[n]); };
   window.emptyArt = function (n, text) { return '<div class="empty">' + art(n) + '<p>' + text + '</p></div>'; };
   window.NOPHOTO = '<svg class="nophoto" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="300" height="400" style="fill:' + S + '"/><circle cx="150" cy="150" r="58" style="fill:' + C + '" opacity=".55"/><path d="M52 400c0-190 196-190 196 0z" style="fill:' + C + '" opacity=".55"/></svg>';

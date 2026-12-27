@@ -50,13 +50,13 @@ window.I18N.en={
  "reported": "Report sent. Thank you.",
  "blocked": "Blocked",
  "likes": "Likes",
- "nolikes": "No likes yet.",
+ "nolikes": "No likes yet. A good photo helps.",
  "locked": "{n} people liked you. Premium shows who.",
  "soon": "Coming soon",
  "sparks": "{r} Sparks • {b} Boost",
  "boost": "Boost for 30 min",
  "chats": "Chats",
- "nochats": "No matches yet.",
+ "nochats": "No matches yet. Keep discovering.",
  "type": "Type a message…",
  "read": "Read",
  "match": "It's a Match!",
@@ -128,5 +128,7 @@ window.I18N.en={
  "onelike": "1 person liked you",
  "manylikes": "{n} people liked you",
  "seewho": "See who",
- "premiumtext": "Premium shows who liked you. It is not on sale yet."
+ "premiumtext": "Premium shows who liked you. It is not on sale yet.",
+ "noactivity": "Nothing new yet. Likes and matches show up here.",
+ "sayhi": "No messages yet. Say hi to {n}!"
 };
