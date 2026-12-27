@@ -1,4 +1,4 @@
-name: Check verification selfies
+name: Check photos and verification selfies
 on:
   schedule:
     - cron: '7,37 * * * *'
@@ -8,17 +8,43 @@ permissions:
 concurrency:
   group: verify
 jobs:
-  verify:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      SUPABASE_URL: https://yubwryodyittwkqavifn.supabase.co
+      MODEL_DIR: /home/runner/models
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install opencv-python-headless==5.0.0.93 numpy==2.5.3
-      - run: python tools/verify.py
+      - run: pip install opencv-python-headless==5.0.0.93 numpy==2.5.3 onnxruntime==1.29.0
+      - name: Keep the downloaded models
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/models
+          key: models-v1
+      - name: Restore the list of already checked photos
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/state
+          key: checked-${{ github.run_id }}
+          restore-keys: checked-
+      - run: mkdir -p "$MODEL_DIR" /home/runner/state
+      - name: Remove explicit photos
+        run: python tools/nsfw.py
         env:
-          SUPABASE_URL: https://yubwryodyittwkqavifn.supabase.co
+          STATE_DIR: /home/runner/state
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          MODEL_DIR: /tmp
+      - name: Save the list of checked photos
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/state
+          key: checked-${{ github.run_id }}
+      - name: Check verification selfies
+        if: always()
+        run: python tools/verify.py
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
