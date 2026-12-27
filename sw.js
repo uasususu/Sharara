@@ -1,6 +1,15 @@
 'use strict';
-/* only for showing notifications and opening the app when one is tapped */
+/* shows notifications and opens the app when one is tapped */
+self.addEventListener('push', function (e) {
+  var d = {};
+  try { d = e.data.json().data || {}; } catch (x) {}
+  if (!d.title) { return; }
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    if (list.some(function (c) { return c.focused; })) { return; } /* already looking at the app */
+    return self.registration.showNotification(d.title, { body: d.body, icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag });
+  }));
+});
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(function (list) { return list.length ? list[0].focus() : self.clients.openWindow('./'); }));
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) { return list.length ? list[0].focus() : self.clients.openWindow('./'); }));
 });

@@ -106,7 +106,7 @@ function waitingScreen() { vscreen('waiting', 'vwait', '<p class="muted">' + esc
 function approvedScreen() { vset('vseen', '1'); vscreen('approved', 'vok', '<p class="muted">' + esc(t('voktext')) + '</p>', 'vdone'); }
 function tipsScreen() {
   var tips = ['vtip1', 'vtip2', 'vtip3', 'vtip4'].map(function (k) { return '<li>' + badge() + '<span>' + esc(t(k)) + '</span></li>'; }).join('');
-  vscreen('turn', 'photover', '<ul class="tips">' + tips + '</ul>', 'vstart', function () { guard(async function () { showCamera(await api.startVerify()); }); });
+  vscreen('turn', 'photover', '<ul class="tips">' + tips + '</ul>', 'vstart', showCamera);
 }
 /* shows the waiting, approved or try-again screen; asked = the person tapped the button */
 async function checkVerify(asked) {
@@ -134,38 +134,70 @@ function openVerify() {
     if (!(await checkVerify(true))) { tipsScreen(); }
   });
 }
-function showCamera(req) {
+/* one request is reused for a few minutes, so reopening the camera does not use up a daily try */
+async function getRequest() {
+  var saved = null;
+  try { saved = JSON.parse(vget('vtry')); } catch (e) {}
+  if (saved && Date.now() - saved.at < 480000) { return saved.req; }
+  var req = await api.startVerify();
+  vset('vtry', JSON.stringify({ req: req, at: Date.now() }));
+  return req;
+}
+function showCamera() {
+  var req = null;
   var d = document.createElement('div');
   d.className = 'cam';
-  d.innerHTML = '<div><span class="lab">' + esc(t('photover')) + '</span><br><br><span class="lab">' + esc(POSES[req.pose] ? t(POSES[req.pose]) : req.pose) + '</span></div><div class="oval"><video autoplay playsinline muted></video></div><div>' + esc(t('frame')) + '</div><div class="camerr" hidden></div>' +
+  d.innerHTML = '<div><span class="lab">' + esc(t('photover')) + '</span><br><br><span class="lab" id="pose">…</span></div><div class="oval"><video autoplay playsinline muted></video></div><div>' + esc(t('frame')) + '</div><div class="camerr" hidden></div>' +
     '<div><button type="button" class="shutter" id="ts" aria-label="' + esc(t('take')) + '">' + icon('camera') + '</button><div>' + esc(t('take')) + '</div><button class="btn link" id="cx" style="color:#bbb">' + esc(t('cancel')) + '</button></div>';
   document.body.appendChild(d);
   var stream = null, seq = state.nav, v = $('video', d);
   function stop() { if (stream) { stream.getTracks().forEach(function (x) { x.stop(); }); stream = null; } }
   function close() { stop(); d.remove(); }
   var watch = setInterval(function () { if (!d.isConnected || seq !== state.nav) { clearInterval(watch); close(); } }, 500);
+  /* the database is only asked once the camera has answered, so a blocked camera costs nothing */
+  var asking = null;
+  function ready() {
+    if (!asking) {
+      asking = getRequest().then(function (r) {
+        req = r;
+        $('#pose', d).textContent = POSES[r.pose] ? t(POSES[r.pose]) : r.pose;
+      }).catch(function (e) {
+        close();
+        toast(/tomorrow/.test((e && e.message) || '') ? t('vlimit') : t('error') + ' (' + e.message + ')');
+      });
+    }
+    return asking;
+  }
   function noCamera(e) {
-    var box = $('.camerr', d);
-    box.hidden = false;
+    var box = $('.camerr', d), name = (e && e.name) || 'unsupported';
+    ready();
     d.classList.add('noc');
-    box.innerHTML = esc(t('camblocked')) + ' <bdi>(' + esc((e && e.name) || 'unsupported') + ')</bdi><br><button type="button" class="btn hot" id="pc">' + esc(t('phonecam')) + '</button>';
-    on('#pc', function () { pickFile(true, done, SELFIE_LIMIT); }, box);
+    box.hidden = false;
+    box.innerHTML = esc(t('camblocked')) + (name === 'NotAllowedError' ? '<br><br>' + esc(t('camhelp')) : '') + ' <bdi>(' + esc(name) + ')</bdi><br><button type="button" class="btn hot" id="pc">' + esc(t('phonecam')) + '</button>';
+    on('#pc', function () { if (req) { pickFile(true, done, SELFIE_LIMIT); } }, box);
   }
   if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    var slow = setTimeout(function () { if (d.isConnected && !stream) { noCamera({ name: 'NoAnswer' }); } }, 9000);
     navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false }).then(function (s) {
+      clearTimeout(slow);
       if (!d.isConnected) { s.getTracks().forEach(function (x) { x.stop(); }); return; }
       stream = s; v.srcObject = s;
+      d.classList.remove('noc');
+      $('.camerr', d).hidden = true;
       var p = v.play();
       if (p && p.catch) { p.catch(function () {}); }
-    }).catch(noCamera);
+      ready();
+    }).catch(function (e) { clearTimeout(slow); noCamera(e); });
   } else { noCamera(); }
   async function done(blob) {
     await api.sendSelfie(req.selfie_path, blob);
+    vset('vtry', null);
     vset('vreq', req.request_id); vset('vseen', null); vset('vno', null);
     close(); waitingScreen();
   }
   on('#cx', close, d);
   on('#ts', function () {
+    if (!req) { return; }
     if (!stream || !v.videoWidth) { pickFile(true, done, SELFIE_LIMIT); return; }
     var c = document.createElement('canvas');
     c.width = v.videoWidth; c.height = v.videoHeight;
@@ -230,7 +262,7 @@ VIEWS.settings = function () {
       row('pv', icon('shield'), 'photover', state.me.is_verified ? '<span class="pill">' + badge() + esc(t('verified')) + '</span>' : undefined) + row('ln', icon('globe'), 'language')) +
     group('g_privacy2', row('on', icon('eye'), 'online', sw, ' role="switch" aria-checked="' + showOnline() + '"')) +
     group('g_app', row('dk', icon('moon'), 'darkmode', sw, ' role="switch" aria-checked="' + (theme() === 'dark') + '"') +
-      '<button type="button" class="rowbtn" id="nt" role="switch" aria-checked="' + notifyOn() + '">' + icon('bell') + '<span class="grow">' + esc(t('notifs')) + '<small>' + esc(t('notifsub')) + '</small></span>' + sw + '</button>') +
+      '<button type="button" class="rowbtn" id="nt" role="switch" aria-checked="' + notifyOn() + '">' + icon('bell') + '<span class="grow">' + esc(t('notifs')) + '</span>' + sw + '</button>') +
     group('g_safety', row('bl', icon('ban'), 'blockedlist') + row('sf', icon('shield'), 'safety') + (window.CONFIG.SUPPORT_EMAIL ? row('hp', icon('help'), 'help') : '')) +
     '<button class="btn ghost wide" id="lo">' + esc(t('logout')) + '</button><button class="btn link wide" id="dl" style="color:#c2372b">' + esc(t('delete')) + '</button>', 'profile');
   on('#bk', function () { go('profile'); });
@@ -241,12 +273,12 @@ VIEWS.settings = function () {
     b.setAttribute('aria-checked', v);
     guard(async function () {
       if (v && (await Notification.requestPermission()) !== 'granted') { b.setAttribute('aria-checked', false); toast(t('notifblocked')); return; }
-      try { localStorage.setItem('notify', v ? '1' : '0'); } catch (e) {}
-      startNotify();
+      try { await (v ? enablePush() : disablePush()); }
+      catch (e) { b.setAttribute('aria-checked', !v); throw e; }
     });
   });
   on('#pv', function () { if (!state.me.is_verified) { openVerify(); } });
-  on('#ln', function () { setLang(lang === 'ar' ? 'en' : 'ar'); go('settings'); });
+  on('#ln', function () { setLang(lang === 'ar' ? 'en' : 'ar'); startNotify(); go('settings'); });
   /* off = the app stops saving your "last active" time, so you no longer show as online */
   on('#on', function (b) {
     var v = b.getAttribute('aria-checked') !== 'true';
@@ -265,7 +297,7 @@ VIEWS.settings = function () {
       on('[data-u]', async function (b) { if (await guard(function () { return api.unblock(b.getAttribute('data-u')); })) { forget(); b.closest('.card').remove(); } }, s);
     });
   });
-  on('#lo', async function () { await guard(api.logout); state.user = state.me = null; go('auth'); });
+  on('#lo', async function () { await disablePush().catch(function () {}); await guard(api.logout); state.user = state.me = null; go('auth'); });
   on('#dl', function () {
     var s = sheet('<div class="bigic">' + icon('trash') + '</div><h2 class="center">' + esc(t('delq')) + '</h2><p class="center muted">' + esc(t('deltext')) + '</p><button class="btn hot wide" id="yes">' + esc(t('delyes')) + '</button><button class="btn soft wide" data-close>' + esc(t('cancel')) + '</button>');
     on('#yes', async function (b) {

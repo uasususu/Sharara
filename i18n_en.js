@@ -168,5 +168,7 @@ window.I18N.en={
  "removeq": "Remove this photo?",
  "rmverified": "This is your main photo, so you will need to verify again.",
  "rmnomain": "Add a main photo with your face so people can see you.",
+ "vlimit": "You used all 3 selfie tries for today. Try again tomorrow.",
+ "camhelp": "To allow it: open this site in Chrome, tap the icon left of the address, then Permissions, then turn on Camera.",
  "pose_two": "Hold up 2 fingers"
 };

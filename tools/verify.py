@@ -5,6 +5,8 @@ never names, ids, links or scores.
 """
 import hashlib, json, os, sys, urllib.error, urllib.parse, urllib.request
 
+from datetime import datetime, timedelta, timezone
+
 import cv2
 import numpy as np
 
@@ -98,6 +100,38 @@ class Api:
         return self.call("GET", "/storage/v1/object/%s/%s" % (bucket, urllib.parse.quote(path)))
 
 
+KEEP_DAYS = 7      # an unsure selfie waits this long for a person, then is rejected and deleted
+
+
+def stored_selfies(api):
+    def listing(prefix):
+        start = 0
+        while True:
+            page = api.rows("POST", "/storage/v1/object/list/verification-selfies",
+                            {"prefix": prefix, "limit": 100, "offset": start})
+            yield from page
+            if len(page) < 100:
+                return
+            start += 100
+    for folder in list(listing("")):
+        for item in list(listing(folder["name"])):
+            yield folder["name"] + "/" + item["name"]
+
+
+def cleanup(api):
+    """Deletes every selfie that no longer has a request waiting on it."""
+    since = (datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    api.rows("PATCH", "/rest/v1/verification_requests?status=eq.pending&created_at=lt." + since,
+             {"status": "rejected"})
+    stored = list(stored_selfies(api))     # listed first, so a brand new upload is never missed below
+    waiting = {r["selfie_path"] for r in api.rows(
+        "GET", "/rest/v1/verification_requests?status=eq.pending&select=selfie_path&limit=1000")}
+    old = [p for p in stored if p not in waiting]
+    for i in range(0, len(old), 100):
+        api.call("DELETE", "/storage/v1/object/verification-selfies", {"prefixes": old[i:i + 100]})
+    print("leftover selfies deleted:", len(old))
+
+
 def run(api, faces):
     done = {"approved": 0, "rejected": 0, "waiting": 0, "errors": 0}
     waiting = api.rows("GET", "/rest/v1/verification_requests?status=eq.pending"
@@ -141,5 +175,7 @@ if __name__ == "__main__":
         print("No key yet: add the SUPABASE_SERVICE_ROLE_KEY secret. Nothing to do.")
         sys.exit(0)
     folder = os.environ.get("MODEL_DIR", "/tmp")
-    result = run(Api(os.environ["SUPABASE_URL"], key), Faces(folder))
+    api = Api(os.environ["SUPABASE_URL"], key)
+    result = run(api, Faces(folder))
+    cleanup(api)
     sys.exit(1 if result["errors"] else 0)

@@ -103,6 +103,8 @@
       try { await q(sb.from('photos').insert({ user_id: me, position: position, url: url, thumb_url: url, blur_data: await tiny(blob) })); }
       catch (e) { await sb.storage.from(C.PHOTO_BUCKET).remove([path]); throw e; }
     },
+    savePush: function (token, l) { return q(sb.rpc('save_push_token', { p_token: token, p_lang: l })); },
+    removePush: function (token) { return q(sb.rpc('remove_push_token', { p_token: token })); },
     /* next = the photo that becomes the main one, when the main one is removed */
     async removePhoto(photo, next) {
       await q(sb.from('photos').delete().eq('id', photo.id));

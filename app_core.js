@@ -30,25 +30,6 @@ function setTheme(v) {
 setTheme();
 document.addEventListener('contextmenu', function (e) { if (!e.target.closest('input,textarea')) { e.preventDefault(); } });
 document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
-/* notifications: shown by this phone while the app is open or still running in the background */
-function notifyOn() { try { return localStorage.getItem('notify') === '1' && window.Notification && Notification.permission === 'granted'; } catch (e) { return false; } }
-var notifyTimer = null, notified = null;
-function startNotify() {
-  clearInterval(notifyTimer);
-  if (!notifyOn() || !navigator.serviceWorker) { return; }
-  navigator.serviceWorker.register('sw.js').catch(function () {});
-  notified = new Date().toISOString();
-  notifyTimer = setInterval(async function () {
-    if (!state.me || !notifyOn()) { return; }
-    try {
-      var news = (await api.activity()).filter(function (n) { return !n.read_at && new Date(n.created_at) > new Date(notified); });
-      if (!news.length) { return; }
-      notified = news[0].created_at;
-      var reg = await navigator.serviceWorker.ready;
-      reg.showNotification(window.CONFIG.APP_NAME, { body: t('n_' + news[0].type), icon: 'icon-192.png', tag: news[0].type });
-    } catch (e) {}
-  }, 30000);
-}
 
 function $(s, r) { return (r || document).querySelector(s); }
 function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
@@ -85,14 +66,65 @@ function page(html, active) {
   on('[data-nav]', function (b) { go(b.getAttribute('data-nav')); });
   if (active) { lxNavGlide(); }
 }
-function go(name, arg) {
+/* how deep each screen is, so the phone's back button or swipe steps back instead of leaving the app */
+function level(name) {
+  if (name === 'chat' || name === 'settings' || (name === 'setup' && state.me)) { return 2; }
+  return name === 'likes' || name === 'chats' || name === 'profile' ? 1 : 0;
+}
+var here = { name: 'auth', arg: undefined }, rewinding = false;
+function render(name, arg, way) {
   clearInterval(state.timer);
   state.nav++;
   if (name === 'auth') { forget(); }
-  $$('.sheetbg,.match,.cam').forEach(function (x) { x.remove(); });
+  $$('.sheetbg,.match,.cam,.vscreen').forEach(function (x) { x.remove(); });
   window.scrollTo(0, 0);
+  here = { name: name, arg: arg };
   VIEWS[name](arg);
+  var a = $('#app');
+  a.classList.remove('push', 'pop');
+  if (way) { void a.offsetWidth; a.classList.add(way); }
 }
+function go(name, arg) {
+  var from = (history.state && history.state.l) || 0, to = level(name);
+  render(name, arg, to > from ? 'push' : to < from ? 'pop' : '');
+  if (to > from) {
+    if (to - from === 2) { history.pushState({ v: name === 'chat' ? 'chats' : 'profile', l: 1 }, ''); }
+    history.pushState({ v: name, l: to }, '');
+  } else if (to < from) {
+    rewinding = true;
+    history.go(to - from);
+  } else {
+    history.replaceState({ v: name, l: to }, '');
+  }
+}
+window.addEventListener('popstate', function (e) {
+  var s = e.state || { v: 'discover', l: 0 };
+  if (rewinding) { rewinding = false; history.replaceState({ v: here.name, l: level(here.name) }, ''); return; }
+  /* back closes an open panel first */
+  var open = $$('.sheetbg,.match,.cam,.vscreen');
+  if (open.length) {
+    open.forEach(function (x) { x.remove(); });
+    history.pushState({ v: here.name, l: level(here.name) }, '');
+    return;
+  }
+  if (level(here.name) <= s.l) { return; }
+  var target = state.user ? s.v : 'auth';
+  if (target === 'auth' && state.user) { target = 'discover'; }
+  render(target, undefined, 'pop');
+});
+/* a new version was published: reload once, so nobody is stuck on an old copy */
+async function checkUpdate() {
+  try {
+    var mine = (($('script[src*="app_core.js"]') || {}).src || '').split('?v=')[1];
+    var html = await fetch('index.html', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; });
+    var latest = (html.match(/app_core\.js\?v=(\d+)/) || [])[1];
+    if (latest && mine && Number(latest) > Number(mine) && sessionStorage.getItem('upd') !== latest) {
+      sessionStorage.setItem('upd', latest);
+      location.replace('./?v=' + latest);
+    }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden) { checkUpdate(); } });
 function sheet(html) {
   var bg = document.createElement('div');
   bg.className = 'sheetbg';
@@ -135,10 +167,11 @@ function pickFile(capture, done, limit) {
 function bootFail(e) {
   page(emptyArt('calm', esc(t('noprofile')) + '<br><bdi>' + esc(e && e.message) + '</bdi>') + '<button class="btn wide" id="rt">' + esc(t('retry')) + '</button><button class="btn ghost wide" id="out">' + esc(t('logout')) + '</button>');
   on('#rt', boot);
-  on('#out', async function () { await guard(api.logout); forget(); state.user = state.me = null; go('auth'); });
+  on('#out', async function () { await disablePush().catch(function () {}); await guard(api.logout); forget(); state.user = state.me = null; go('auth'); });
 }
 async function boot() {
   setLang(lang);
+  checkUpdate();
   try {
     state.user = await api.session();
     if (!state.user) { go('auth'); return; }

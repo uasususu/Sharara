@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://yubwryodyittwkqavifn.supabase.co https://*.googleusercontent.com; connect-src 'self' https://yubwryodyittwkqavifn.supabase.co wss://yubwryodyittwkqavifn.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://www.gstatic.com; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://yubwryodyittwkqavifn.supabase.co https://*.googleusercontent.com; connect-src 'self' https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com https://yubwryodyittwkqavifn.supabase.co wss://yubwryodyittwkqavifn.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#f8f4ee">
 <link rel="manifest" href="manifest.json">
@@ -153,6 +153,9 @@ img,svg{-webkit-user-drag:none}img{pointer-events:none}
 .cam.noc .oval+div,.cam.noc .oval,.cam.noc .shutter,.cam.noc .shutter+div{display:none}
 .pgrid button.pcard{cursor:pointer}.pcard .rm{position:absolute;top:7px;inset-inline-end:7px;width:28px;height:28px;border-radius:50%;background:rgba(25,20,18,.66);color:#fff;display:flex;align-items:center;justify-content:center}
 .rmpic{display:block;max-width:60%;max-height:36vh;margin:4px auto 12px;border-radius:16px}
+#app.push>*:not(nav):not(.composer){animation:push .22s ease-out}#app.pop>*:not(nav):not(.composer){animation:pop-back .22s ease-out}
+@keyframes push{from{transform:translateX(28px);opacity:.4}}@keyframes pop-back{from{transform:translateX(-28px);opacity:.4}}
+[dir=rtl] #app.push>*:not(nav):not(.composer){animation-name:pop-back}[dir=rtl] #app.pop>*:not(nav):not(.composer){animation-name:push}
 .count{display:block;text-align:end;color:var(--muted);font-size:12px;margin-top:3px}
 .rowbtn small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
 .cam .camerr{max-width:280px;font-size:14px}.cam .camerr .btn{margin-top:10px}
@@ -161,16 +164,17 @@ img,svg{-webkit-user-drag:none}img{pointer-events:none}
 <body>
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
-<script src="config.js?v=11"></script>
-<script src="i18n_en.js?v=11"></script>
-<script src="i18n_ar.js?v=11"></script>
-<script src="app_icons.js?v=11"></script>
-<script src="app_motion.js?v=11"></script>
-<script src="app_art.js?v=11"></script>
-<script src="app_data.js?v=11"></script>
-<script src="app_face.js?v=11"></script>
-<script src="app_core.js?v=11"></script>
-<script src="app_views1.js?v=11"></script>
-<script src="app_views2.js?v=11"></script>
+<script src="config.js?v=13"></script>
+<script src="i18n_en.js?v=13"></script>
+<script src="i18n_ar.js?v=13"></script>
+<script src="app_icons.js?v=13"></script>
+<script src="app_motion.js?v=13"></script>
+<script src="app_art.js?v=13"></script>
+<script src="app_data.js?v=13"></script>
+<script src="app_face.js?v=13"></script>
+<script src="app_push.js?v=13"></script>
+<script src="app_core.js?v=13"></script>
+<script src="app_views1.js?v=13"></script>
+<script src="app_views2.js?v=13"></script>
 </body>
 </html>
