@@ -46,3 +46,16 @@
   window.interestIcon = function (k) { return I[k] ? '<svg class="ic sm" viewBox="0 0 24 24" aria-hidden="true">' + I[k][2] + '</svg>' : ''; };
   window.interestTags = function (list) { return (list || []).map(function (k) { return '<span class="chip itag">' + interestIcon(k) + esc(interestName(k)) + '</span>'; }).join(''); };
 }());
+
+/* cities are stored as the English name, shown in the chosen language */
+(function () {
+  var L = [['Cairo', 'القاهرة'], ['Giza', 'الجيزة'], ['Alexandria', 'الإسكندرية'], ['New Cairo', 'القاهرة الجديدة'], ['6th of October', '6 أكتوبر'], ['Sheikh Zayed', 'الشيخ زايد'], ['Shubra El Kheima', 'شبرا الخيمة'],
+    ['Aswan', 'أسوان'], ['Asyut', 'أسيوط'], ['Arish', 'العريش'], ['Banha', 'بنها'], ['Beni Suef', 'بني سويف'], ['Damanhur', 'دمنهور'], ['Damietta', 'دمياط'], ['Faiyum', 'الفيوم'], ['Hurghada', 'الغردقة'], ['Ismailia', 'الإسماعيلية'],
+    ['Kafr El Sheikh', 'كفر الشيخ'], ['Luxor', 'الأقصر'], ['Mansoura', 'المنصورة'], ['Marsa Matruh', 'مرسى مطروح'], ['Minya', 'المنيا'], ['Port Said', 'بورسعيد'], ['Qena', 'قنا'], ['Sharm El Sheikh', 'شرم الشيخ'],
+    ['Shibin El Kom', 'شبين الكوم'], ['Sohag', 'سوهاج'], ['Suez', 'السويس'], ['Tanta', 'طنطا'], ['Zagazig', 'الزقازيق']];
+  window.cityName = function (k) { var c = L.filter(function (x) { return x[0] === k; })[0]; return c ? c[lang === 'ar' ? 1 : 0] : (k || ''); };
+  window.cityField = function (id, label, value) {
+    return '<label for="' + id + '">' + esc(t(label)) + '</label><select id="' + id + '"><option value="">' + esc(t('choosecity')) + '</option>' +
+      L.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === value ? ' selected' : '') + '>' + esc(cityName(x[0])) + '</option>'; }).join('') + '</select>';
+  };
+}());

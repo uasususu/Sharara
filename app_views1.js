@@ -50,7 +50,7 @@ VIEWS.setup = function () {
   var m = state.me || {};
   var max = new Date(); max.setFullYear(max.getFullYear() - 18);
   var picked = (m.interests || []).filter(function (k) { return INTERESTS.indexOf(k) >= 0; });
-  page((state.me ? '<button class="plain" id="bk" aria-label="back">' + icon('back') + '</button>' : '') + (state.me ? '' : art('hello')) + '<h1>' + esc(t('about')) + '</h1>' + field('nm', 'name', m.name) + field('bd', 'birth', m.birthdate, 'date') + field('ct', 'city', m.city) +
+  page((state.me ? '<button class="plain" id="bk" aria-label="back">' + icon('back') + '</button>' : '') + (state.me ? '' : art('hello')) + '<h1>' + esc(t('about')) + '</h1>' + field('nm', 'name', m.name) + field('bd', 'birth', m.birthdate, 'date') + cityField('ct', 'city', m.city) +
     '<label>' + esc(t('gender')) + '</label>' + choice('gn', window.CONFIG.GENDERS.map(function (g) { return [g, g]; }), m.gender) +
     '<label>' + esc(t('seeking')) + '</label>' + choice('sk', SEEK, m.interested_in ? seekingKey(m.interested_in) : null) +
     '<label for="bi">' + esc(t('bio')) + '</label><textarea id="bi" rows="3" maxlength="300">' + esc(m.bio) + '</textarea>' +
@@ -66,13 +66,13 @@ VIEWS.setup = function () {
     c.setAttribute('aria-pressed', i < 0);
   });
   on('#sv', async function (b) {
-    var d = { name: $('#nm').value.trim(), birthdate: $('#bd').value, city: $('#ct').value.trim(), bio: $('#bi').value.trim(),
+    var d = { name: $('#nm').value.trim(), birthdate: $('#bd').value, city: $('#ct').value, bio: $('#bi').value.trim(),
       interests: picked.slice(), gender: chosen('gn') };
     var sk = chosen('sk');
     var bad = [];
     if (d.name.length < 2) { bad.push('#nm'); }
     if (!d.birthdate) { bad.push('#bd'); }
-    if (d.city.length < 2) { bad.push('#ct'); }
+    if (!d.city) { bad.push('#ct'); }
     if (!d.gender) { bad.push('#gn'); }
     if (!sk) { bad.push('#sk'); }
     if (bad.length) { lxShake(bad); toast(t('fill')); return; }
@@ -88,7 +88,7 @@ VIEWS.setup = function () {
 };
 
 function card(p) {
-  var sub = esc(p.city) + (p.distance_km != null ? ' • <bdi>' + Math.max(1, Math.round(p.distance_km)) + ' ' + esc(t('km')) + '</bdi>' : '');
+  var sub = esc(cityName(p.city)) + (p.distance_km != null ? ' • <bdi>' + Math.max(1, Math.round(p.distance_km)) + ' ' + esc(t('km')) + '</bdi>' : '');
   return '<div class="tile"><button type="button" class="pcard" data-p="' + esc(p.id) + '">' + (p.thumb_url ? '<img loading="lazy" alt="" src="' + esc(p.thumb_url) + '">' : NOPHOTO) +
     '<span class="info"><b>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? badge() : '') + '</b>' + (isLive(p) ? '<i class="live"></i>' : '') + sub + '</span></button>' +
     '<button type="button" class="fav heart" data-f="' + esc(p.id) + '" aria-label="' + esc(t('like')) + '">' + icon('heart') + '</button></div>';
@@ -120,7 +120,7 @@ VIEWS.discover = function () {
     var s = state.search.toLowerCase();
     var out = rows.filter(function (p) {
       if (state.verifiedOnly && !p.is_verified) { return false; }
-      return !s || (p.city + ' ' + (p.interests || []).map(function (k) { return k + ' ' + interestName(k); }).join(' ')).toLowerCase().indexOf(s) >= 0;
+      return !s || (p.city + ' ' + cityName(p.city) + ' ' + (p.interests || []).map(function (k) { return k + ' ' + interestName(k); }).join(' ')).toLowerCase().indexOf(s) >= 0;
     });
     if (state.chip === 'recent') { out.sort(function (a, b) { return String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')); }); }
     var l = $('#list');
@@ -207,7 +207,7 @@ function safetyButtons(p, after) {
 
 function openPerson(p) {
   var safe = safetyButtons(p, function () { go('discover'); });
-  var s = sheet('<div class="spread"><h2>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? ' ✓' : '') + '</h2>' + closeBtn() + '</div><div class="muted">' + esc(p.city) + '</div>' +
+  var s = sheet('<div class="spread"><h2>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? ' ✓' : '') + '</h2>' + closeBtn() + '</div><div class="muted">' + esc(cityName(p.city)) + '</div>' +
     '<div data-ph><div class="skel skimg" style="margin:12px 0"></div></div><p>' + esc(p.bio) + '</p><div class="row">' + interestTags(p.interests) + '</div>' +
     '<div class="row" style="margin-top:16px;flex-wrap:nowrap"><button class="btn ghost" data-a="pass" style="flex:1">' + esc(t('pass')) + '</button><button class="btn hot heart" data-a="like" style="flex:1;position:relative">' + icon('heart') + esc(t('like')) + '</button></div>' + safe.html);
   safe.bind(s);

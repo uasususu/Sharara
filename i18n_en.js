@@ -134,5 +134,6 @@ window.I18N.en={
  "nofit": "Nothing matches that yet. Try widening your search.",
  "invite": "Invite a friend",
  "invitetext": "Join me on Sharara",
- "copied": "Link copied"
+ "copied": "Link copied",
+ "choosecity": "Choose your city"
 };
