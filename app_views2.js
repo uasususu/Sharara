@@ -7,21 +7,11 @@ VIEWS.likes = function () {
   guard(async function () {
     var d = await api.likes();
     if (seq !== state.nav) { return; }
-    var tiles = '';
-    if (d.premium) { tiles = d.people.map(card).join(''); }
-    /* free users never receive names or photos: these blurred tiles are drawn here, not from real pictures */
-    else {
-      var tones = [['#c9a58c', '#6e4f43'], ['#8fa9b8', '#3f5563'], ['#b9a27e', '#5f5138'], ['#a9b095', '#4d573f']];
-      for (var i = 0; i < Math.min(d.count, 6); i++) {
-        var c = tones[i % 4];
-        var art = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><rect width="300" height="400" fill="' + c[0] + '"/><circle cx="150" cy="150" r="66" fill="#efd0b6"/><path d="M40 400c0-230 220-230 220 0" fill="' + c[1] + '"/></svg>');
-        tiles += '<div class="tile"><div class="pcard locked"><img class="blur" alt="" src="' + art + '"><span class="nm"></span><span class="lk">' + esc(t('likedyou')) + '</span></div><span class="fav">' + icon('heart', 'fill') + '</span></div>';
-      }
-    }
-    $('#list').innerHTML = '<div class="card boost"><b>' + esc(t('sparks', { r: d.roses, b: d.boosts })) + '</b><button class="btn" id="bs">' + icon('bolt') + esc(t('boost')) + '</button></div>' +
-      (d.count ? '<div class="grid">' + tiles + '</div>' : empty('nolikes'));
-    on('#bs', function () { toast(t('soon')); });
-    if (d.premium) { bindCards($('#list'), d.people); } else { on('.locked', function () { toast(t('locked', { n: d.count })); }); }
+    /* free users get only the number, never names or photos */
+    var body = !d.count ? empty('nolikes') : d.premium ? '<div class="grid">' + d.people.map(card).join('') + '</div>' :
+      '<div class="card center" style="padding:30px 16px"><div class="bigic">' + icon('heart') + '</div><h2>' + d.count + '</h2><p class="muted">' + esc(t('likecount')) + '</p></div>';
+    $('#list').innerHTML = body;
+    if (d.premium) { bindCards($('#list'), d.people); }
   });
 };
 
@@ -134,11 +124,10 @@ VIEWS.settings = function () {
   function group(k, rows) { return '<div class="group"><h4>' + esc(t(k)) + '</h4>' + rows + '</div>'; }
   var u = state.user, sw = '<span class="sw"></span>';
   page('<div class="head"><button class="btn white round" id="bk" aria-label="back">' + icon('back') + '</button><h1>' + esc(t('settings')) + '</h1></div>' +
-    group('g_account', row('emrow', u.provider === 'google' ? gIcon : icon('mail'), 'emailL', '<bdi class="side">' + esc(u.email) + '</bdi>') +
+    group('g_account', row('emrow', icon('mail'), 'emailL', '<bdi class="side">' + esc(u.email) + '</bdi>') +
       row('pv', icon('shield'), 'photover', state.me.is_verified ? '<span class="pill">' + badge() + esc(t('verified')) + '</span>' : undefined) + row('ln', icon('globe'), 'language')) +
-    group('g_privacy', row('on', icon('eye'), 'online', sw, ' role="switch" aria-checked="' + showOnline() + '"') +
-      row('pn', icon('bell'), 'alerts', '<span class="tag">' + esc(t('soon')) + '</span>')) +
-    group('g_safety', row('bl', icon('ban'), 'blockedlist') + row('sf', icon('shield'), 'safety') + row('hp', icon('help'), 'help')) +
+    group('g_privacy2', row('on', icon('eye'), 'online', sw, ' role="switch" aria-checked="' + showOnline() + '"')) +
+    group('g_safety', row('bl', icon('ban'), 'blockedlist') + row('sf', icon('shield'), 'safety') + (window.CONFIG.SUPPORT_EMAIL ? row('hp', icon('help'), 'help') : '')) +
     '<button class="btn ghost wide" id="lo">' + esc(t('logout')) + '</button><button class="btn link wide" id="dl" style="color:#c2372b">' + esc(t('delete')) + '</button>', 'profile');
   on('#bk', function () { go('profile'); });
   on('#pv', function () { if (!state.me.is_verified) { openVerify(); } });
@@ -150,8 +139,7 @@ VIEWS.settings = function () {
     try { localStorage.setItem('online', v ? '1' : '0'); } catch (e) {}
     if (v) { api.active(); }
   });
-  on('#pn', function () { toast(t('soon')); });
-  on('#hp', function () { if (window.CONFIG.SUPPORT_EMAIL) { location.href = 'mailto:' + window.CONFIG.SUPPORT_EMAIL; } else { toast(t('soon')); } });
+  on('#hp', function () { location.href = 'mailto:' + window.CONFIG.SUPPORT_EMAIL; });
   on('#sf', function () { sheet('<div class="spread"><h2>' + esc(t('safety')) + '</h2>' + closeBtn() + '</div><p>' + esc(t('safetytext')) + '</p>'); });
   on('#bl', function () {
     guard(async function () {

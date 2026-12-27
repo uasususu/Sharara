@@ -1,18 +1,33 @@
 'use strict';
 VIEWS.auth = function () {
+  var creating = false, C = window.CONFIG;
+  var links = [['TERMS_URL', 'terms'], ['PRIVACY_URL', 'privacy']].filter(function (x) { return C[x[0]]; })
+    .map(function (x) { return '<button type="button" data-l="' + x[0] + '">' + esc(t(x[1])) + '</button>'; }).join(' &amp; ');
   page('<div class="auth"><img class="logo" src="icon.svg" alt=""><h1>' + esc(t('tagline')) + '</h1><p class="muted" style="margin:0 auto 26px;max-width:290px">' + esc(t('sub')) + '</p>' +
-    '<button class="btn white wide" id="g">' + gIcon + esc(t('google')) + '</button><div class="or">' + esc(t('or')) + '</div>' +
-    '<div class="float"><label for="em">' + esc(t('email')) + '</label><input type="email" id="em" autocomplete="email" placeholder="you@example.com"></div><button class="btn wide" id="go">' + esc(t('emailgo')) + '</button>' +
-    '<p class="fine">' + esc(t('agree')) + ' <button type="button" data-l="TERMS_URL">' + esc(t('terms')) + '</button> &amp; <button type="button" data-l="PRIVACY_URL">' + esc(t('privacy')) + '</button></p><p><button class="chip" id="ln">' + esc(t('language')) + '</button></p></div>');
-  on('#g', function () { guard(api.google); });
-  on('[data-l]', function (b) { var u = window.CONFIG[b.getAttribute('data-l')]; if (u) { location.href = u; } else { toast(t('soon')); } });
+    '<div class="float"><label for="em">' + esc(t('email')) + '</label><input type="email" id="em" autocomplete="email" placeholder="you@example.com"></div>' +
+    '<div class="float" style="margin-top:10px"><label for="pw">' + esc(t('password')) + '</label><input type="password" id="pw" autocomplete="current-password" placeholder="••••••••"></div>' +
+    '<button class="btn wide" id="go">' + esc(t('login')) + '</button><button class="btn link wide" id="sw">' + esc(t('newhere')) + '</button>' +
+    '<p class="fine">' + esc(t('agree')) + ' ' + links + '</p><p><button class="chip" id="ln">' + esc(t('language')) + '</button></p></div>');
+  on('[data-l]', function (b) { location.href = C[b.getAttribute('data-l')]; });
   on('#ln', function () { setLang(lang === 'ar' ? 'en' : 'ar'); go('auth'); });
-  on('#go', async function (b) {
-    var v = $('#em').value.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { lxShake('.float'); return; }
-    b.disabled = true;
-    if (await guard(function () { return api.magic(v); })) { toast(t('linksent')); } else { b.disabled = false; }
+  on('#sw', function () {
+    creating = !creating;
+    $('#go').textContent = t(creating ? 'signup' : 'login');
+    $('#sw').textContent = t(creating ? 'haveacc' : 'newhere');
+    $('#pw').autocomplete = creating ? 'new-password' : 'current-password';
   });
+  async function submit() {
+    var email = $('#em').value.trim(), pw = $('#pw').value, b = $('#go');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { lxShake($('#em').parentNode); return; }
+    if (!pw || (creating && pw.length < 8)) { lxShake($('#pw').parentNode); toast(t('shortpw')); return; }
+    b.disabled = true;
+    var r = await guard(function () { return creating ? api.signup(email, pw) : api.login(email, pw); });
+    if (r === null) { b.disabled = false; return; }
+    if (!r.session) { b.disabled = false; toast(t('confirmon')); return; }
+    boot();
+  }
+  on('#go', submit);
+  $('#pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') { submit(); } });
 };
 
 function field(id, label, value, type) { return '<label for="' + id + '">' + esc(t(label)) + '</label><input id="' + id + '" type="' + (type || 'text') + '" value="' + esc(value) + '" maxlength="120">'; }
@@ -29,7 +44,7 @@ var SEEK = [['woman', 'women'], ['man', 'men'], ['all', 'everyone']];
 VIEWS.setup = function () {
   var m = state.me || {};
   var max = new Date(); max.setFullYear(max.getFullYear() - 18);
-  page('<h1>' + esc(t('about')) + '</h1>' + field('nm', 'name', m.name) + field('bd', 'birth', m.birthdate, 'date') + field('ct', 'city', m.city) +
+  page((state.me ? '<button class="plain" id="bk" aria-label="back">' + icon('back') + '</button>' : '') + '<h1>' + esc(t('about')) + '</h1>' + field('nm', 'name', m.name) + field('bd', 'birth', m.birthdate, 'date') + field('ct', 'city', m.city) +
     '<label>' + esc(t('gender')) + '</label>' + choice('gn', window.CONFIG.GENDERS.map(function (g) { return [g, g]; }), m.gender) +
     '<label>' + esc(t('seeking')) + '</label>' + choice('sk', SEEK, m.interested_in ? seekingKey(m.interested_in) : null) +
     '<label for="bi">' + esc(t('bio')) + '</label><textarea id="bi" rows="3" maxlength="300">' + esc(m.bio) + '</textarea>' +
@@ -38,6 +53,7 @@ VIEWS.setup = function () {
     '<button class="btn wide" id="sv">' + esc(t('continue')) + '</button>');
   $('#bd').max = max.toISOString().slice(0, 10);
   bindChoice('gn'); bindChoice('sk');
+  on('#bk', function () { go('profile'); });
   if (state.me) { guard(async function () { var d = await api.details(state.user.id); if (d.prompts[0] && $('#pr')) { $('#pr').value = d.prompts[0].answer; } }); }
   on('#sv', async function (b) {
     var d = { name: $('#nm').value.trim(), birthdate: $('#bd').value, city: $('#ct').value.trim(), bio: $('#bi').value.trim(),
@@ -66,16 +82,16 @@ function card(p) {
   var sub = esc(p.city) + (p.distance_km != null ? ' • <bdi>' + Math.max(1, Math.round(p.distance_km)) + ' ' + esc(t('km')) + '</bdi>' : '');
   return '<div class="tile"><button type="button" class="pcard" data-p="' + esc(p.id) + '">' + (p.thumb_url ? '<img loading="lazy" alt="" src="' + esc(p.thumb_url) + '">' : '') +
     '<span class="info"><b>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? badge() : '') + '</b>' + (isLive(p) ? '<i class="live"></i>' : '') + sub + '</span></button>' +
-    '<button type="button" class="fav heart" data-f="' + esc(p.id) + '" aria-label="' + esc(t('like')) + '">' + icon('heart', 'fill') + '</button></div>';
+    '<button type="button" class="fav heart" data-f="' + esc(p.id) + '" aria-label="' + esc(t('like')) + '">' + icon('heart') + '</button></div>';
 }
 function bindCards(root, rows) {
   var find = function (id) { return rows.filter(function (p) { return p.id === id; })[0]; };
   on('[data-p]', function (el) { openPerson(find(el.getAttribute('data-p'))); }, root);
   on('[data-f]', async function (b) {
     var p = find(b.getAttribute('data-f'));
-    b.disabled = true; lxHeartBurst(b);
+    b.disabled = true; b.innerHTML = icon('heart', 'fill'); lxHeartBurst(b);
     var r = await guard(function () { return api.like(p.id, 'like'); });
-    if (r === null) { b.disabled = false; return; }
+    if (r === null) { b.disabled = false; b.innerHTML = icon('heart'); return; }
     setTimeout(function () { go('discover'); if (typeof r === 'string') { showMatch(r, p); } }, 500);
   }, root);
 }
@@ -88,14 +104,13 @@ VIEWS.discover = function () {
   page('<div class="spread"><h1>' + esc(t('discover')) + '</h1><div class="row" style="align-items:center;margin-bottom:12px"><button class="btn round" id="fl" style="width:36px;height:36px" aria-label="' + esc(t('filters')) + '">' + icon('sliders') + '</button>' +
     '<button class="plain" id="ac" aria-label="' + esc(t('activity')) + '">' + icon('heart') + '</button></div></div>' +
     '<div class="search">' + icon('search') + '<input id="q" type="search" placeholder="' + esc(t('search')) + '" value="' + esc(state.search) + '"></div>' +
-    '<div class="chips">' + ['foryou', 'recent', 'picks'].map(function (c) { return '<button class="chip' + (state.chip === c ? ' on' : '') + '" data-c="' + c + '">' + esc(t(c)) + '</button>'; }).join('') + '</div>' +
+    '<div class="chips">' + ['foryou', 'recent'].map(function (c) { return '<button class="chip' + (state.chip === c ? ' on' : '') + '" data-c="' + c + '">' + esc(t(c)) + '</button>'; }).join('') + '</div>' +
     '<div id="list">' + skeletonHtml(2) + '</div>', 'discover');
-  var seq = state.nav, rows = [], picks = [];
+  var seq = state.nav, rows = [];
   function paint() {
     var s = state.search.toLowerCase();
     var out = rows.filter(function (p) {
       if (state.verifiedOnly && !p.is_verified) { return false; }
-      if (state.chip === 'picks' && picks.indexOf(p.id) < 0) { return false; }
       return !s || (p.city + ' ' + (p.interests || []).join(' ')).toLowerCase().indexOf(s) >= 0;
     });
     if (state.chip === 'recent') { out.sort(function (a, b) { return String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')); }); }
@@ -105,7 +120,6 @@ VIEWS.discover = function () {
   }
   guard(async function () {
     rows = await api.discover(filters());
-    picks = await api.picks();
     var acts = await api.activity().catch(function () { return []; });
     if (seq !== state.nav) { return; }
     paint();
@@ -138,24 +152,21 @@ function openFilters() {
   var s = sheet('<div class="spread"><h2>' + esc(t('filters')) + '</h2>' + closeBtn() + '</div>' +
     '<div class="card"><label style="margin-top:0">' + esc(t('seeking')) + '</label>' + choice('fs', SEEK, seekingKey(f.interested_in)).replace('class="row"', 'class="seg"') + '</div>' +
     '<div class="card"><div class="spread"><b>' + esc(t('agerange')) + '</b><bdi class="tag" id="agv"></bdi></div><div class="dual"><span class="track"></span><span class="on" id="fillbar"></span>' + r('a1', f.min_age, 18, hi, 'agemin') + r('a2', f.max_age, 18, hi, 'agemax') + '</div></div>' +
-    '<div class="card"><div class="spread"><b>' + esc(t('distance')) + '</b><bdi class="tag" id="kmv"></bdi></div>' + r('km', f.max_distance_km, 5, 150, 'distance').replace('<input ', '<input class="one" ') + '</div>' +
     '<button type="button" class="card rowbtn" id="vo" role="switch" aria-checked="' + on1 + '" style="border:1px solid var(--border)"><span class="grow"><b>' + esc(t('verifiedonly')) + '</b></span><span class="sw"></span></button>' +
     '<button class="btn wide" id="ap">' + esc(t('apply')) + '</button>');
   bindChoice('fs', s);
   function paint() {
-    var a = Number($('#a1', s).value), b = Number($('#a2', s).value), lo = Math.min(a, b), up = Math.max(a, b), km = $('#km', s);
+    var a = Number($('#a1', s).value), b = Number($('#a2', s).value), lo = Math.min(a, b), up = Math.max(a, b);
     $('#agv', s).textContent = lo + ' – ' + up;
     $('#fillbar', s).style.left = ((lo - 18) / (hi - 18) * 100) + '%';
     $('#fillbar', s).style.right = (100 - (up - 18) / (hi - 18) * 100) + '%';
-    $('#kmv', s).textContent = km.value + ' ' + t('km') + (state.me.city ? ' • ' + state.me.city : '');
-    km.style.setProperty('--p', ((km.value - 5) / 145 * 100) + '%');
   }
   $$('input[type=range]', s).forEach(function (x) { x.addEventListener('input', paint); });
   paint();
   on('#vo', function (b) { b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); }, s);
   on('#ap', async function () {
     var a = Number($('#a1', s).value), b = Number($('#a2', s).value);
-    var nf = { interested_in: seekingList(chosen('fs')), min_age: Math.min(a, b), max_age: Math.max(a, b), max_distance_km: Number($('#km', s).value) };
+    var nf = { interested_in: seekingList(chosen('fs')), min_age: Math.min(a, b), max_age: Math.max(a, b) };
     state.verifiedOnly = $('#vo', s).getAttribute('aria-checked') === 'true';
     if (await guard(function () { return api.saveFilters(nf); })) { Object.assign(state.me, nf); go('discover'); }
   }, s);
@@ -181,7 +192,7 @@ function openPerson(p) {
   var safe = safetyButtons(p, function () { go('discover'); });
   var s = sheet('<div class="spread"><h2>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? ' ✓' : '') + '</h2>' + closeBtn() + '</div><div class="muted">' + esc(p.city) + '</div>' +
     '<div data-ph><div class="skel skimg" style="margin:12px 0"></div></div><p>' + esc(p.bio) + '</p><div class="row">' + (p.interests || []).map(function (i) { return '<span class="chip">' + esc(i) + '</span>'; }).join('') + '</div><div data-pr></div>' +
-    '<div class="row" style="margin-top:16px;flex-wrap:nowrap"><button class="btn ghost" data-a="pass" style="flex:1">' + esc(t('pass')) + '</button><button class="btn ghost" data-a="rose" style="flex:1">' + icon('flame') + esc(t('rose')) + '</button><button class="btn hot heart" data-a="like" style="flex:1;position:relative">' + icon('heart') + esc(t('like')) + '</button></div>' + safe.html);
+    '<div class="row" style="margin-top:16px;flex-wrap:nowrap"><button class="btn ghost" data-a="pass" style="flex:1">' + esc(t('pass')) + '</button><button class="btn hot heart" data-a="like" style="flex:1;position:relative">' + icon('heart') + esc(t('like')) + '</button></div>' + safe.html);
   safe.bind(s);
   guard(async function () {
     var d = await api.details(p.id);

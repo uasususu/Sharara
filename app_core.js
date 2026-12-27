@@ -17,7 +17,7 @@ function toast(m) {
   var d = document.createElement('div'); d.className = 'toast'; d.textContent = m; document.body.appendChild(d);
   setTimeout(function () { d.remove(); }, 3200);
 }
-async function guard(fn) { try { var r = await fn(); return r === undefined ? true : r; } catch (e) { console.error(e); toast(t('error')); return null; } }
+async function guard(fn) { try { var r = await fn(); return r === undefined || r === null ? true : r; } catch (e) { console.error(e); toast(t('error') + (e && e.message ? ' (' + e.message + ')' : '')); return null; } }
 function on(sel, fn, root) { $$(sel, root).forEach(function (el) { el.addEventListener('click', function () { fn(el); }); }); }
 
 function setLang(l) {
@@ -85,7 +85,6 @@ async function boot() {
     if (!state.me) { go('setup'); return; }
     if (showOnline()) { api.active(); }
     go('discover');
-    if (window.DEMO) { toast(t('demo')); }
   });
 }
 window.addEventListener('DOMContentLoaded', boot);

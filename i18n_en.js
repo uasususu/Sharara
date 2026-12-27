@@ -7,7 +7,7 @@ window.I18N.en={
  "email": "Email address",
  "emailgo": "Continue with Email",
  "linksent": "Check your email for the sign-in link.",
- "agree": "By continuing, you agree you are 18+ and accept our",
+ "agree": "By continuing, you confirm you are 18 or older.",
  "about": "About you",
  "name": "First name",
  "birth": "Birthdate",
@@ -110,5 +110,14 @@ window.I18N.en={
  "g_privacy": "Privacy & Notifications",
  "g_safety": "Safety & Support",
  "alerts": "Match & Message Alerts",
- "delyes": "Yes, Delete My Account"
+ "delyes": "Yes, Delete My Account",
+ "password": "Password",
+ "login": "Log In",
+ "signup": "Create Account",
+ "newhere": "New here? Create an account",
+ "haveacc": "I already have an account",
+ "shortpw": "Use at least 8 characters.",
+ "confirmon": "Turn off \"Confirm email\" in Supabase, then log in.",
+ "likecount": "people liked you",
+ "g_privacy2": "Privacy"
 };

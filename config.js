@@ -1,6 +1,6 @@
 /* Public settings only. Never put the secret or service_role key in any file. */
 window.CONFIG = {
-  APP_NAME: 'Ember',                 // placeholder name, change it here
+  APP_NAME: 'Sharara',               
   SUPABASE_URL: 'https://yubwryodyittwkqavifn.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_1-z_gZgabBasI0MchYPdvg_DrxDaLu4',
   PHOTO_BUCKET: 'photos',            // change to your Storage bucket names
