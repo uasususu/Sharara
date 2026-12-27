@@ -3,6 +3,52 @@ var lang = 'en';
 try { lang = localStorage.getItem('lang') === 'ar' ? 'ar' : 'en'; } catch (e) {}
 var state = { user: null, me: null, chip: 'foryou', search: '', verifiedOnly: false, timer: null, nav: 0 };
 var VIEWS = {};
+var cache = {};
+/* show what we already have at once, then repaint only if the server says something changed */
+async function fresh(key, fetch, paint) {
+  var store = cache, had = key in store, old = had ? JSON.stringify(store[key]) : null;
+  if (had) { paint(store[key]); }
+  var got = await fetch();
+  if (store !== cache) { return; }
+  store[key] = got;
+  if (!had || JSON.stringify(got) !== old) { paint(got); }
+}
+function forget() { cache = {}; }
+function theme() {
+  var saved = null;
+  try { saved = localStorage.getItem('theme'); } catch (e) {}
+  return saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+}
+function setTheme(v) {
+  if (v) { try { localStorage.setItem('theme', v); } catch (e) {} }
+  var now = v || theme();
+  document.documentElement.dataset.theme = now;
+  var meta = document.querySelector('meta[name=theme-color]');
+  if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta); }
+  meta.content = now === 'dark' ? '#151312' : '#f8f4ee';
+}
+setTheme();
+document.addEventListener('contextmenu', function (e) { if (!e.target.closest('input,textarea')) { e.preventDefault(); } });
+document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+/* notifications: shown by this phone while the app is open or still running in the background */
+function notifyOn() { try { return localStorage.getItem('notify') === '1' && window.Notification && Notification.permission === 'granted'; } catch (e) { return false; } }
+var notifyTimer = null, notified = null;
+function startNotify() {
+  clearInterval(notifyTimer);
+  if (!notifyOn() || !navigator.serviceWorker) { return; }
+  navigator.serviceWorker.register('sw.js').catch(function () {});
+  notified = new Date().toISOString();
+  notifyTimer = setInterval(async function () {
+    if (!state.me || !notifyOn()) { return; }
+    try {
+      var news = (await api.activity()).filter(function (n) { return !n.read_at && new Date(n.created_at) > new Date(notified); });
+      if (!news.length) { return; }
+      notified = news[0].created_at;
+      var reg = await navigator.serviceWorker.ready;
+      reg.showNotification(window.CONFIG.APP_NAME, { body: t('n_' + news[0].type), icon: 'icon-192.png', tag: news[0].type });
+    } catch (e) {}
+  }, 30000);
+}
 
 function $(s, r) { return (r || document).querySelector(s); }
 function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
@@ -35,13 +81,14 @@ function nav(active) {
 function page(html, active) {
   var a = $('#app');
   a.innerHTML = html + (active ? nav(active) : '');
-  a.style.animation = 'none'; void a.offsetWidth; a.style.animation = '';
+  a.style.animation = 'none';
   on('[data-nav]', function (b) { go(b.getAttribute('data-nav')); });
   if (active) { lxNavGlide(); }
 }
 function go(name, arg) {
   clearInterval(state.timer);
   state.nav++;
+  if (name === 'auth') { forget(); }
   $$('.sheetbg,.match,.cam').forEach(function (x) { x.remove(); });
   window.scrollTo(0, 0);
   VIEWS[name](arg);
@@ -88,7 +135,7 @@ function pickFile(capture, done, limit) {
 function bootFail(e) {
   page(emptyArt('calm', esc(t('noprofile')) + '<br><bdi>' + esc(e && e.message) + '</bdi>') + '<button class="btn wide" id="rt">' + esc(t('retry')) + '</button><button class="btn ghost wide" id="out">' + esc(t('logout')) + '</button>');
   on('#rt', boot);
-  on('#out', async function () { await guard(api.logout); state.user = state.me = null; go('auth'); });
+  on('#out', async function () { await guard(api.logout); forget(); state.user = state.me = null; go('auth'); });
 }
 async function boot() {
   setLang(lang);
@@ -99,6 +146,9 @@ async function boot() {
     if (!state.me) { go('setup'); return; }
     if (showOnline()) { api.active(); }
     go('discover');
+    startNotify();
+    /* load the other tabs early so they open instantly */
+    ['likes', 'matches', 'photos'].forEach(function (k) { fresh(k, api[k], function () {}).catch(function () {}); });
   } catch (e) { console.error(e); if (state.user) { bootFail(e); } else { go('auth'); toast(t('error') + ' (' + e.message + ')'); } }
 }
 window.addEventListener('DOMContentLoaded', boot);

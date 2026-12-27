@@ -2,10 +2,9 @@
 function empty(k) { return emptyArt(k === 'nolikes' ? 'likes' : k === 'nochats' ? 'chats' : 'calm', esc(t(k))); }
 
 VIEWS.likes = function () {
-  page('<h1>' + esc(t('likes')) + '</h1><div id="list">' + skeletonHtml(1) + '</div>', 'likes');
+  page('<h1>' + esc(t('likes')) + '</h1><div id="list">' + ('likes' in cache ? '' : skeletonHtml(1)) + '</div>', 'likes');
   var seq = state.nav;
-  guard(async function () {
-    var d = await api.likes();
+  guard(function () { return fresh('likes', api.likes, function (d) {
     if (seq !== state.nav) { return; }
     var tiles = d.blurs.slice(0, 6).map(function (b) {
       var pic = /^data:image\//.test(b || '') ? '<img class="blur" alt="" src="' + esc(b) + '">' : '<div class="blur">' + NOPHOTO + '</div>';
@@ -13,20 +12,19 @@ VIEWS.likes = function () {
     }).join('');
     $('#list').innerHTML = !d.count ? empty('nolikes') : art('likes') + '<div class="card spread"><b>' + esc(t(d.count === 1 ? 'onelike' : 'manylikes', { n: d.count })) + '</b><button class="btn hot" id="un">' + esc(t('seewho')) + '</button></div><div class="grid">' + tiles + '</div>';
     on('#un,.locked', function () { sheet('<div class="spread"><h2>Premium</h2>' + closeBtn() + '</div>' + art('likes') + '<p class="center">' + esc(t('premiumtext')) + '</p>'); });
-  });
+  }); });
 };
 
 VIEWS.chats = function () {
-  page('<h1>' + esc(t('chats')) + '</h1><div id="list">' + skeletonHtml(1) + '</div>', 'chats');
+  page('<h1>' + esc(t('chats')) + '</h1><div id="list">' + ('matches' in cache ? '' : skeletonHtml(1)) + '</div>', 'chats');
   var seq = state.nav;
-  guard(async function () {
-    var list = await api.matches();
+  guard(function () { return fresh('matches', api.matches, function (list) {
     if (seq !== state.nav) { return; }
     $('#list').innerHTML = list.length ? list.map(function (m, i) {
       return '<div class="card" data-i="' + i + '" style="display:flex;gap:12px;align-items:center;cursor:pointer"><img class="av" alt="" src="' + esc(m.person.thumb_url || 'icon.svg') + '"><b>' + esc(m.person.name) + ', ' + esc(m.person.age) + '</b></div>';
     }).join('') : empty('nochats');
     on('[data-i]', function (el) { go('chat', list[Number(el.getAttribute('data-i'))]); });
-  });
+  }); });
 };
 
 VIEWS.chat = function (m) {
@@ -37,11 +35,16 @@ VIEWS.chat = function (m) {
     '<div class="msgs" id="ms"></div><div class="composer"><input id="tx" maxlength="1000" placeholder="' + esc(t('type')) + '"><button class="btn hot round" id="sd" aria-label="send">' + icon('send', 'fill') + '</button></div>');
   var seq = state.nav, last = null;
   function day(d) { var x = new Date(d); return x.toDateString() === new Date().toDateString() ? t('today') : x.toLocaleDateString(lang, { day: 'numeric', month: 'short' }); }
+  var ck = 'chat:' + m.id, waiting = [], store = cache;
   async function load() {
     var list = await api.messages(m.id);
     var key = JSON.stringify(list);
-    if (seq !== state.nav || key === last) { return; }
+    if (store !== cache || seq !== state.nav || key === last) { return; }
     last = key;
+    cache[ck] = list;
+    draw(list.concat(waiting));
+  }
+  function draw(list) {
     var prev = '';
     $('#ms').innerHTML = !list.length ? emptyArt('wave', esc(t('sayhi', { n: p.name }))) : list.map(function (x, i) {
       var head = day(x.at), sep = head !== prev ? '<div class="day">' + esc(head) + '</div>' : '';
@@ -50,15 +53,27 @@ VIEWS.chat = function (m) {
     }).join('');
     window.scrollTo(0, document.body.scrollHeight);
   }
+  if (cache[ck]) { draw(cache[ck]); }
   guard(load);
   state.timer = setInterval(function () { if (!document.hidden) { load().catch(function () {}); } }, 4000);
-  var busy = false;
-  async function send() {
+  var queue = Promise.resolve();
+  function send() {
     var v = $('#tx').value.trim();
-    if (!v || busy) { return; }
-    busy = true;
-    if (await guard(function () { return api.send(m.id, v); })) { $('#tx').value = ''; await guard(load); }
-    busy = false;
+    if (!v) { return; }
+    var mine = { body: v, mine: true, read: false, at: new Date().toISOString() };
+    waiting.push(mine);
+    $('#tx').value = '';
+    $('#tx').focus();
+    draw((cache[ck] || []).concat(waiting));
+    queue = queue.then(async function () {
+      var sent = await guard(function () { return api.send(m.id, v); });
+      var list = sent ? await api.messages(m.id).catch(function () { return null; }) : null;
+      waiting.splice(waiting.indexOf(mine), 1);
+      if (list) { cache[ck] = list; last = JSON.stringify(list); }
+      if (seq !== state.nav) { return; }
+      if (!sent && !$('#tx').value) { $('#tx').value = v; }
+      draw((cache[ck] || []).concat(waiting));
+    });
   }
   on('#sd', send);
   $('#tx').addEventListener('keydown', function (e) { if (e.key === 'Enter') { send(); } });
@@ -71,30 +86,84 @@ VIEWS.chat = function (m) {
 };
 
 var POSES = { 'Look slightly left': 'pose_left', 'Look slightly right': 'pose_right', 'Touch your nose': 'pose_nose', 'Hold up 2 fingers': 'pose_two' };
-/* full-screen selfie check; the database picks the pose first */
+/* selfie check: tips, camera, waiting screen, result. The request id is remembered on this phone. */
+function vkey(k) { return k + ':' + state.me.id; }
+function vget(k) { try { return localStorage.getItem(vkey(k)); } catch (e) { return null; } }
+function vset(k, v) { try { if (v === null) { localStorage.removeItem(vkey(k)); } else { localStorage.setItem(vkey(k), v); } } catch (e) {} }
+function vscreen(name, title, body, button, action) {
+  var old = document.querySelector('.vscreen');
+  if (old) { old.remove(); }
+  var d = document.createElement('div');
+  d.className = 'vscreen';
+  d.setAttribute('role', 'dialog');
+  d.innerHTML = '<button type="button" class="btn ghost round vx" aria-label="close">' + icon('x') + '</button><div class="vbody">' + art(name) + '<h2>' + esc(t(title)) + '</h2>' + body + '</div><button type="button" class="btn hot wide vgo">' + esc(t(button)) + '</button>';
+  document.body.appendChild(d);
+  var seq = state.nav, watch = setInterval(function () { if (!d.isConnected || seq !== state.nav) { clearInterval(watch); d.remove(); } }, 500);
+  on('.vx', function () { d.remove(); }, d);
+  on('.vgo', function () { d.remove(); if (action) { action(); } }, d);
+}
+function waitingScreen() { vscreen('waiting', 'vwait', '<p class="muted">' + esc(t('vwaittext')) + '</p>', 'gotit'); }
+function approvedScreen() { vset('vseen', '1'); vscreen('approved', 'vok', '<p class="muted">' + esc(t('voktext')) + '</p>', 'vdone'); }
+function tipsScreen() {
+  var tips = ['vtip1', 'vtip2', 'vtip3', 'vtip4'].map(function (k) { return '<li>' + badge() + '<span>' + esc(t(k)) + '</span></li>'; }).join('');
+  vscreen('turn', 'photover', '<ul class="tips">' + tips + '</ul>', 'vstart', function () { guard(async function () { showCamera(await api.startVerify()); }); });
+}
+/* shows the waiting, approved or try-again screen; asked = the person tapped the button */
+async function checkVerify(asked) {
+  var id = vget('vreq');
+  if (!id) { return false; }
+  var r = await api.verification(id);
+  if (!r) { return false; }
+  if (r.status === 'approved') {
+    if (!vget('vseen')) { state.me = await api.me(); approvedScreen(); return true; }
+    return false;
+  }
+  if (r.status === 'rejected') {
+    if (asked || !vget('vno')) { vset('vno', '1'); vscreen('retry', 'vno', '<p class="muted">' + esc(t('vnotext')) + '</p>', 'retry', tipsScreen); return true; }
+    return false;
+  }
+  if (r.status === 'pending' && Date.now() - new Date(r.created_at).getTime() < 86400000) {
+    if (asked) { waitingScreen(); }
+    return asked;
+  }
+  return false;
+}
 function openVerify() {
   guard(async function () {
     if (!(await api.photos()).some(function (x) { return x.position === 0; })) { toast(t('needphoto')); return; }
-    showCamera(await api.startVerify());
+    if (!(await checkVerify(true))) { tipsScreen(); }
   });
 }
 function showCamera(req) {
   var d = document.createElement('div');
   d.className = 'cam';
-  d.innerHTML = '<div><span class="lab">' + esc(t('photover')) + '</span><br><br><span class="lab">' + esc(POSES[req.pose] ? t(POSES[req.pose]) : req.pose) + '</span></div><div class="oval"><video autoplay playsinline muted></video></div><div>' + esc(t('frame')) + '</div>' +
+  d.innerHTML = '<div><span class="lab">' + esc(t('photover')) + '</span><br><br><span class="lab">' + esc(POSES[req.pose] ? t(POSES[req.pose]) : req.pose) + '</span></div><div class="oval"><video autoplay playsinline muted></video></div><div>' + esc(t('frame')) + '</div><div class="camerr" hidden></div>' +
     '<div><button type="button" class="shutter" id="ts" aria-label="' + esc(t('take')) + '">' + icon('camera') + '</button><div>' + esc(t('take')) + '</div><button class="btn link" id="cx" style="color:#bbb">' + esc(t('cancel')) + '</button></div>';
   document.body.appendChild(d);
   var stream = null, seq = state.nav, v = $('video', d);
   function stop() { if (stream) { stream.getTracks().forEach(function (x) { x.stop(); }); stream = null; } }
   function close() { stop(); d.remove(); }
   var watch = setInterval(function () { if (!d.isConnected || seq !== state.nav) { clearInterval(watch); close(); } }, 500);
+  function noCamera(e) {
+    var box = $('.camerr', d);
+    box.hidden = false;
+    d.classList.add('noc');
+    box.innerHTML = esc(t('camblocked')) + ' <bdi>(' + esc((e && e.name) || 'unsupported') + ')</bdi><br><button type="button" class="btn hot" id="pc">' + esc(t('phonecam')) + '</button>';
+    on('#pc', function () { pickFile(true, done, SELFIE_LIMIT); }, box);
+  }
   if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
     navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false }).then(function (s) {
       if (!d.isConnected) { s.getTracks().forEach(function (x) { x.stop(); }); return; }
       stream = s; v.srcObject = s;
-    }).catch(function () {});
+      var p = v.play();
+      if (p && p.catch) { p.catch(function () {}); }
+    }).catch(noCamera);
+  } else { noCamera(); }
+  async function done(blob) {
+    await api.sendSelfie(req.selfie_path, blob);
+    vset('vreq', req.request_id); vset('vseen', null); vset('vno', null);
+    close(); waitingScreen();
   }
-  async function done(blob) { await api.sendSelfie(req.selfie_path, blob); close(); toast(t('sent')); }
   on('#cx', close, d);
   on('#ts', function () {
     if (!stream || !v.videoWidth) { pickFile(true, done, SELFIE_LIMIT); return; }
@@ -112,14 +181,14 @@ VIEWS.profile = function () {
     (m.thumb_url ? '' : '<p class="muted">' + esc(t('needphoto2')) + '</p>') + '<div class="grid pgrid" id="ph"></div><button class="btn wide verifybtn" id="vf">' + icon('camera') + '<span>' + esc(m.is_verified ? t('verified') : t('verify')) + (m.is_verified ? '' : '<small>' + esc(t('getbadge')) + '</small>') + '</span></button>' +
     '<div class="card" id="ed" style="cursor:pointer;padding:2px 14px">' + fieldRow('nameL', '<bdi>' + esc(m.name) + ', ' + esc(ageFrom(m.birthdate)) + '</bdi>') + fieldRow('bio', esc(m.bio)) + ((m.interests || []).length ? fieldRow('myinterests', '<div class="picks">' + interestTags(m.interests) + '</div>') : '') + '</div>', 'profile');
   var seq = state.nav;
-  async function photos() {
-    var list = await api.photos();
+  function photos() { return fresh('photos', api.photos, function (list) {
     if (seq !== state.nav) { return; }
     $('#ph').innerHTML = list.map(function (x) { return '<div class="pcard"><img alt="" src="' + esc(x.url) + '"></div>'; }).join('') +
       (list.length < 4 ? '<button type="button" class="pcard add" id="ad">' + icon('plus') + esc(t('addphoto')) + '</button>' : '');
-    on('#ad', function () { pickFile(false, async function (b) { var used = list.map(function (x) { return x.position; }); await api.addPhoto(b, [0, 1, 2, 3].filter(function (n) { return used.indexOf(n) < 0; })[0]); state.me = await api.me(); await photos(); }); });
-  }
+    on('#ad', function () { pickFile(false, async function (b) { var used = list.map(function (x) { return x.position; }); if (!list.some(function (x) { return x.position === 0; }) && !(await hasFace(b))) { toast(t('noface')); return; } await api.addPhoto(b, [0, 1, 2, 3].filter(function (n) { return used.indexOf(n) < 0; })[0]); state.me = await api.me(); await photos(); }); });
+  }); }
   guard(photos);
+  guard(async function () { await checkVerify(false); });
   on('#ed', function () { go('setup'); });
   on('#vf', function () { if (!m.is_verified) { openVerify(); } });
   on('#st', function () { go('settings'); });
@@ -133,9 +202,22 @@ VIEWS.settings = function () {
     group('g_account', row('emrow', icon('mail'), 'emailL', '<bdi class="side">' + esc(u.email) + '</bdi>') +
       row('pv', icon('shield'), 'photover', state.me.is_verified ? '<span class="pill">' + badge() + esc(t('verified')) + '</span>' : undefined) + row('ln', icon('globe'), 'language')) +
     group('g_privacy2', row('on', icon('eye'), 'online', sw, ' role="switch" aria-checked="' + showOnline() + '"')) +
+    group('g_app', row('dk', icon('moon'), 'darkmode', sw, ' role="switch" aria-checked="' + (theme() === 'dark') + '"') +
+      '<button type="button" class="rowbtn" id="nt" role="switch" aria-checked="' + notifyOn() + '">' + icon('bell') + '<span class="grow">' + esc(t('notifs')) + '<small>' + esc(t('notifsub')) + '</small></span>' + sw + '</button>') +
     group('g_safety', row('bl', icon('ban'), 'blockedlist') + row('sf', icon('shield'), 'safety') + (window.CONFIG.SUPPORT_EMAIL ? row('hp', icon('help'), 'help') : '')) +
     '<button class="btn ghost wide" id="lo">' + esc(t('logout')) + '</button><button class="btn link wide" id="dl" style="color:#c2372b">' + esc(t('delete')) + '</button>', 'profile');
   on('#bk', function () { go('profile'); });
+  on('#dk', function (b) { var v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); setTheme(v ? 'dark' : 'light'); });
+  on('#nt', function (b) {
+    var v = b.getAttribute('aria-checked') !== 'true';
+    if (v && (!window.Notification || !navigator.serviceWorker)) { toast(t('notifno')); return; }
+    b.setAttribute('aria-checked', v);
+    guard(async function () {
+      if (v && (await Notification.requestPermission()) !== 'granted') { b.setAttribute('aria-checked', false); toast(t('notifblocked')); return; }
+      try { localStorage.setItem('notify', v ? '1' : '0'); } catch (e) {}
+      startNotify();
+    });
+  });
   on('#pv', function () { if (!state.me.is_verified) { openVerify(); } });
   on('#ln', function () { setLang(lang === 'ar' ? 'en' : 'ar'); go('settings'); });
   /* off = the app stops saving your "last active" time, so you no longer show as online */
@@ -153,7 +235,7 @@ VIEWS.settings = function () {
       var s = sheet('<div class="spread"><h2>' + esc(t('blockedlist')) + '</h2>' + closeBtn() + '</div>' + (list.length ? list.map(function (p) {
         return '<div class="card spread"><span>' + esc(t('blockedperson')) + ' • ' + esc(new Date(p.created_at).toLocaleDateString(lang)) + '</span><button class="chip" data-u="' + esc(p.blocked_id) + '">' + esc(t('unblock')) + '</button></div>';
       }).join('') : empty('none')));
-      on('[data-u]', async function (b) { if (await guard(function () { return api.unblock(b.getAttribute('data-u')); })) { b.closest('.card').remove(); } }, s);
+      on('[data-u]', async function (b) { if (await guard(function () { return api.unblock(b.getAttribute('data-u')); })) { forget(); b.closest('.card').remove(); } }, s);
     });
   });
   on('#lo', async function () { await guard(api.logout); state.user = state.me = null; go('auth'); });

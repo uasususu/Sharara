@@ -106,6 +106,7 @@
     /* the database picks the pose and the file name */
     startVerify: async function () { var r = await q(sb.rpc('start_verification')); return r[0]; },
     sendSelfie: function (path, blob) { return put(C.VERIFY_BUCKET, path, blob); },
+    verification: async function (id) { var r = await q(sb.from('verification_requests').select('status,created_at').eq('id', id)); return r[0] || null; },
     active: function () { return sb.rpc('touch_active').then(function () {}, function () {}); },
     /* needs the delete_my_account database function */
     async remove() {

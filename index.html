@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://yubwryodyittwkqavifn.supabase.co https://*.googleusercontent.com; connect-src 'self' https://yubwryodyittwkqavifn.supabase.co wss://yubwryodyittwkqavifn.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#f8f4ee">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
@@ -18,7 +18,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Inter,Cairo,system-ui,sans-serif}
 #app{max-width:520px;margin:0 auto;padding:20px 16px 100px;animation:in .28s ease-out}
-@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes in{from{transform:translateY(6px)}to{transform:none}}
 h1,h2,h3{font-family:Newsreader,Cairo,serif;margin:0 0 12px;line-height:1.15;font-weight:600}h1{font-size:30px}h2{font-size:25px}h3{font-size:18px}
 .muted{color:var(--muted);font-size:14px}.center{text-align:center}
 .spread{display:flex;justify-content:space-between;align-items:center;gap:10px}.row{display:flex;gap:8px;flex-wrap:wrap}
@@ -114,6 +114,14 @@ input.one[type=range]{background:linear-gradient(90deg,var(--accent2) var(--p),v
 .act .who{width:40px;height:40px;border-radius:50%;background:var(--card2);display:flex;align-items:center;justify-content:center;color:var(--accent2);flex:none}
 .pgrid .pcard{aspect-ratio:5/4;cursor:default}
 .add{background:none;border:1.5px dashed #cfc6b8;color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-weight:600;font-size:13px;cursor:pointer}
+.vscreen{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;max-width:520px;margin:0 auto;padding:14px 20px calc(20px + env(safe-area-inset-bottom));overflow:auto;animation:up .32s cubic-bezier(.2,.9,.3,1.1)}
+.vx{align-self:flex-end;flex:none}.vbody{margin:auto 0;text-align:center}.vbody .art{width:100%;max-width:320px;height:auto}.vbody h2{margin:14px 0 8px}
+.tips{list-style:none;padding:0;margin:14px auto;max-width:300px;text-align:start}.tips li{display:flex;gap:10px;align-items:center;padding:7px 0}
+.turn{animation:turn 2.4s ease-in-out infinite}@keyframes turn{0%,100%{transform:translateX(-6px)}50%{transform:translateX(6px)}}
+.hand{animation:spin 4s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.pop{transform-origin:130px 92px;animation:pop .6s cubic-bezier(.2,.9,.3,1.5)}@keyframes pop{from{transform:scale(0)}}
+.oval video{transform:scaleX(-1)}
+@media (prefers-reduced-motion:reduce){.turn,.hand,.pop,.vscreen{animation:none}}
 .verifybtn{border-radius:14px}.verifybtn small{display:block;font-weight:400;font-size:11.5px;opacity:.65}
 .field{padding:11px 0;border-bottom:1px solid var(--border)}.field:last-child{border-bottom:0}.field small{display:block;color:var(--muted);font-size:12px;margin-bottom:3px}
 .cam{position:fixed;inset:0;z-index:25;background:#1b1918;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:18px 18px 24px;text-align:center;animation:fade .2s}
@@ -132,20 +140,35 @@ input.one[type=range]{background:linear-gradient(90deg,var(--accent2) var(--p),v
 .auth .logo{width:52px;height:52px;border-radius:15px;margin-bottom:10px}
 .locked .blur{width:calc(100% + 28px);height:calc(100% + 28px);max-width:none;object-fit:cover}
 .lockic{position:absolute;left:50%;top:42%;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(25,20,18,.62);display:flex;align-items:center;justify-content:center}
+/* behave like an app: no pinch zoom, text selection, image menus or pull-to-reload */
+html{touch-action:pan-x pan-y;overscroll-behavior:none}
+body{overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text}
+img,svg{-webkit-user-drag:none}img{pointer-events:none}
+[data-theme=dark]{color-scheme:dark;--bg:#151312;--card:#201d1b;--card2:#2b2725;--text:#f3eee8;--muted:#a59e96;--border:#37322e;--accent:#f3eee8;--on-accent:#1d1b1a;--accent2:#e2775c;--accent2-soft:#3d2620}
+[data-theme=dark] .group h4{background:#262220}[data-theme=dark] .bubble,[data-theme=dark] .bubble::before{background:var(--card)}
+[data-theme=dark] .pill{color:#ffb4a1}[data-theme=dark] .sw{background:#4a443f}[data-theme=dark] .add{border-color:#4a443f}
+[data-theme=dark] .match{background:radial-gradient(circle at 50% 42%,#4a2b23 0,var(--bg) 58%)}[data-theme=dark] .toast{background:#f3eee8;color:#1d1b1a}
+[data-theme=dark] [aria-checked=true] .sw{background:var(--accent2)}
+.cam.noc .oval+div,.cam.noc .oval,.cam.noc .shutter,.cam.noc .shutter+div{display:none}
+.count{display:block;text-align:end;color:var(--muted);font-size:12px;margin-top:3px}
+.rowbtn small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+.cam .camerr{max-width:280px;font-size:14px}.cam .camerr .btn{margin-top:10px}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
-<script src="config.js?v=8"></script>
-<script src="i18n_en.js?v=8"></script>
-<script src="i18n_ar.js?v=8"></script>
-<script src="app_icons.js?v=8"></script>
-<script src="app_motion.js?v=8"></script>
-<script src="app_art.js?v=8"></script>
-<script src="app_data.js?v=8"></script>
-<script src="app_core.js?v=8"></script>
-<script src="app_views1.js?v=8"></script>
-<script src="app_views2.js?v=8"></script>
+<script src="config.js?v=10"></script>
+<script src="i18n_en.js?v=10"></script>
+<script src="i18n_ar.js?v=10"></script>
+<script src="app_icons.js?v=10"></script>
+<script src="app_motion.js?v=10"></script>
+<script src="app_art.js?v=10"></script>
+<script src="app_data.js?v=10"></script>
+<script src="app_face.js?v=10"></script>
+<script src="app_core.js?v=10"></script>
+<script src="app_views1.js?v=10"></script>
+<script src="app_views2.js?v=10"></script>
 </body>
 </html>

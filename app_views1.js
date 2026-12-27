@@ -53,7 +53,7 @@ VIEWS.setup = function () {
   page((state.me ? '<button class="plain" id="bk" aria-label="back">' + icon('back') + '</button>' : '') + (state.me ? '' : art('hello')) + '<h1>' + esc(t('about')) + '</h1>' + field('nm', 'name', m.name).replace('maxlength="120"', 'maxlength="40"') + field('bd', 'birth', m.birthdate, 'date') + cityField('ct', 'city', m.city) +
     '<label>' + esc(t('gender')) + '</label>' + choice('gn', window.CONFIG.GENDERS.map(function (g) { return [g, g]; }), m.gender) +
     '<label>' + esc(t('seeking')) + '</label>' + choice('sk', SEEK, m.interested_in ? seekingKey(m.interested_in) : null) +
-    '<label for="bi">' + esc(t('bio')) + '</label><textarea id="bi" rows="3" maxlength="300">' + esc(m.bio) + '</textarea>' +
+    '<label for="bi">' + esc(t('bio')) + '</label><textarea id="bi" rows="3" maxlength="300">' + esc(m.bio) + '</textarea><small class="count" id="bic">' + String(m.bio || '').length + '/300</small>' +
     '<label>' + esc(t('pick5')) + '</label><div class="picks" id="it">' + INTERESTS.map(function (k) { return '<button type="button" class="chip itag' + (picked.indexOf(k) >= 0 ? ' on' : '') + '" data-k="' + k + '" aria-pressed="' + (picked.indexOf(k) >= 0) + '">' + interestIcon(k) + esc(interestName(k)) + '</button>'; }).join('') + '</div>' +
     '<button class="btn wide" id="sv">' + esc(t('continue')) + '</button>');
   $('#bd').max = max.toISOString().slice(0, 10);
@@ -66,6 +66,7 @@ VIEWS.setup = function () {
     c.classList.toggle('on', i < 0);
     c.setAttribute('aria-pressed', i < 0);
   });
+  $('#bi').addEventListener('input', function () { $('#bic').textContent = this.value.length + '/300'; });
   on('#sv', async function (b) {
     var d = { name: $('#nm').value.trim(), birthdate: $('#bd').value, city: $('#ct').value, bio: $('#bi').value.trim(),
       interests: picked.slice(), gender: chosen('gn') };
@@ -81,7 +82,7 @@ VIEWS.setup = function () {
     d.interested_in = seekingList(sk);
     b.disabled = true;
     var ok = await guard(async function () {
-      await api.saveMe(d);
+      await api.saveMe(d); forget();
       state.me = await api.me();
     });
     if (ok) { go('profile'); toast(t('saved')); } else { b.disabled = false; }
@@ -100,9 +101,13 @@ function bindCards(root, rows) {
   on('[data-f]', async function (b) {
     var p = find(b.getAttribute('data-f'));
     b.disabled = true; b.innerHTML = icon('heart', 'fill'); lxHeartBurst(b);
+    var seq = state.nav, el = b.closest('.tile') || b.parentNode;
+    /* the card leaves straight away; it comes back only if the server refuses */
+    setTimeout(function () { if (seq === state.nav) { el.style.display = 'none'; } }, 450);
     var r = await guard(function () { return api.like(p.id, 'like'); });
-    if (r === null) { b.disabled = false; b.innerHTML = icon('heart'); return; }
-    setTimeout(function () { go('discover'); if (typeof r === 'string') { showMatch(r, p); } }, 500);
+    if (r === null) { seq = -1; el.style.display = ''; b.disabled = false; b.innerHTML = icon('heart'); return; }
+    Object.keys(cache).forEach(function (k) { if (k.indexOf('feed:') === 0) { cache[k] = cache[k].filter(function (x) { return x.id !== p.id; }); } });
+    if (typeof r === 'string') { delete cache.matches; showMatch(r, p); } else if (seq === state.nav) { go('discover'); }
   }, root);
 }
 function filters() {
@@ -127,12 +132,12 @@ VIEWS.discover = function () {
   }
   function load() {
     var mine = ++asked;
-    guard(async function () {
-      var got = await api.discover(FEED[state.chip], searchKey(state.search));
+    var feed = FEED[state.chip], q = searchKey(state.search);
+    guard(function () { return fresh('feed:' + feed + ':' + q, function () { return api.discover(feed, q); }, function (got) {
       if (seq !== state.nav || mine !== asked) { return; }
       rows = got;
       paint();
-    });
+    }); });
   }
   load();
   guard(async function () {
@@ -198,14 +203,14 @@ function openFilters() {
     var a = Number($('#a1', s).value), b = Number($('#a2', s).value);
     var nf = { interested_in: seekingList(chosen('fs')), min_age: Math.min(a, b), max_age: Math.max(a, b) };
     state.verifiedOnly = $('#vo', s).getAttribute('aria-checked') === 'true';
-    if (await guard(function () { return api.saveFilters(nf); })) { Object.assign(state.me, nf); go('discover'); }
+    if (await guard(function () { return api.saveFilters(nf); })) { Object.assign(state.me, nf); forget(); go('discover'); }
   }, s);
 }
 
 function safetyButtons(p, after) {
   return { html: '<div class="row" style="margin-top:14px;justify-content:center"><button class="chip" data-rep>' + esc(t('report')) + '</button><button class="chip" data-blk>' + esc(t('block')) + '</button></div><div data-repbox></div>',
     bind: function (s) {
-      on('[data-blk]', async function () { if (await guard(function () { return api.block(p.id); })) { toast(t('blocked')); s.remove(); after(); } }, s);
+      on('[data-blk]', async function () { if (await guard(function () { return api.block(p.id); })) { forget(); toast(t('blocked')); s.remove(); after(); } }, s);
       on('[data-rep]', function () {
         var box = $('[data-repbox]', s);
         box.innerHTML = '<label>' + esc(t('reason')) + '</label><textarea rows="3" maxlength="500"></textarea><button class="btn wide">' + esc(t('report')) + '</button>';
@@ -237,6 +242,7 @@ function openPerson(p) {
     if (a === 'like') { lxHeartBurst(b); }
     var r = await guard(function () { return a === 'pass' ? api.pass(p.id) : api.like(p.id, a); });
     if (r === null && a === 'pass') { b.disabled = false; return; }
+    if (r !== null) { forget(); }
     setTimeout(function () {
       go('discover');
       if (a !== 'pass' && typeof r === 'string') { showMatch(r, p); }
