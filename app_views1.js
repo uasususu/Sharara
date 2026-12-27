@@ -50,7 +50,7 @@ VIEWS.setup = function () {
   var m = state.me || {};
   var max = new Date(); max.setFullYear(max.getFullYear() - 18);
   var picked = (m.interests || []).filter(function (k) { return INTERESTS.indexOf(k) >= 0; });
-  page((state.me ? '<button class="plain" id="bk" aria-label="back">' + icon('back') + '</button>' : '') + (state.me ? '' : art('hello')) + '<h1>' + esc(t('about')) + '</h1>' + field('nm', 'name', m.name) + field('bd', 'birth', m.birthdate, 'date') + cityField('ct', 'city', m.city) +
+  page((state.me ? '<button class="plain" id="bk" aria-label="back">' + icon('back') + '</button>' : '') + (state.me ? '' : art('hello')) + '<h1>' + esc(t('about')) + '</h1>' + field('nm', 'name', m.name).replace('maxlength="120"', 'maxlength="40"') + field('bd', 'birth', m.birthdate, 'date') + cityField('ct', 'city', m.city) +
     '<label>' + esc(t('gender')) + '</label>' + choice('gn', window.CONFIG.GENDERS.map(function (g) { return [g, g]; }), m.gender) +
     '<label>' + esc(t('seeking')) + '</label>' + choice('sk', SEEK, m.interested_in ? seekingKey(m.interested_in) : null) +
     '<label for="bi">' + esc(t('bio')) + '</label><textarea id="bi" rows="3" maxlength="300">' + esc(m.bio) + '</textarea>' +
@@ -58,6 +58,7 @@ VIEWS.setup = function () {
     '<button class="btn wide" id="sv">' + esc(t('continue')) + '</button>');
   $('#bd').max = max.toISOString().slice(0, 10);
   bindChoice('gn'); bindChoice('sk');
+  if (state.me) { $('#bd').disabled = true; }
   on('#bk', function () { go('profile'); });
   on('#it [data-k]', function (c) {
     var k = c.getAttribute('data-k'), i = picked.indexOf(k);
@@ -90,7 +91,7 @@ VIEWS.setup = function () {
 function card(p) {
   var sub = esc(cityName(p.city)) + (p.distance_km != null ? ' • <bdi>' + Math.max(1, Math.round(p.distance_km)) + ' ' + esc(t('km')) + '</bdi>' : '');
   return '<div class="tile"><button type="button" class="pcard" data-p="' + esc(p.id) + '">' + (p.thumb_url ? '<img loading="lazy" alt="" src="' + esc(p.thumb_url) + '">' : NOPHOTO) +
-    '<span class="info"><b>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? badge() : '') + '</b>' + (isLive(p) ? '<i class="live"></i>' : '') + sub + '</span></button>' +
+    '<span class="info"><b>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? badge() : '') + '</b>' + (p.is_online ? '<i class="live"></i>' : '') + sub + '</span></button>' +
     '<button type="button" class="fav heart" data-f="' + esc(p.id) + '" aria-label="' + esc(t('like')) + '">' + icon('heart') + '</button></div>';
 }
 function bindCards(root, rows) {
@@ -113,34 +114,39 @@ VIEWS.discover = function () {
   page('<div class="spread"><h1>' + esc(t('discover')) + '</h1><div class="row" style="align-items:center;margin-bottom:12px"><button class="btn round" id="fl" style="width:36px;height:36px" aria-label="' + esc(t('filters')) + '">' + icon('sliders') + '</button>' +
     '<button class="plain" id="ac" aria-label="' + esc(t('activity')) + '">' + icon('heart') + '</button></div></div>' +
     '<div class="search">' + icon('search') + '<input id="q" type="search" placeholder="' + esc(t('search')) + '" value="' + esc(state.search) + '"></div>' +
-    '<div class="chips">' + ['foryou', 'recent'].map(function (c) { return '<button class="chip' + (state.chip === c ? ' on' : '') + '" data-c="' + c + '">' + esc(t(c)) + '</button>'; }).join('') + '</div>' +
+    '<div class="chips">' + ['foryou', 'recent', 'picks'].map(function (c) { return '<button class="chip' + (state.chip === c ? ' on' : '') + '" data-c="' + c + '">' + esc(t(c)) + '</button>'; }).join('') + '</div>' +
     '<div id="list">' + skeletonHtml(2) + '</div>', 'discover');
-  var seq = state.nav, rows = [];
+  var seq = state.nav, rows = [], asked = 0, wait = null;
+  var FEED = { foryou: 'for_you', recent: 'recent', picks: 'top_picks' };
   function paint() {
-    var s = state.search.toLowerCase();
-    var out = rows.filter(function (p) {
-      if (state.verifiedOnly && !p.is_verified) { return false; }
-      return !s || (p.city + ' ' + cityName(p.city) + ' ' + (p.interests || []).map(function (k) { return k + ' ' + interestName(k); }).join(' ')).toLowerCase().indexOf(s) >= 0;
-    });
-    if (state.chip === 'recent') { out.sort(function (a, b) { return String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')); }); }
-    var l = $('#list');
-    l.innerHTML = out.length ? '<div class="grid">' + out.map(card).join('') + '</div>' : emptyArt('search', esc(t(rows.length ? 'nofit' : 'empty'))) + (rows.length ? '' : '<button class="btn hot wide" id="inv">' + esc(t('invite')) + '</button>');
-    bindCards(l, rows);
+    var out = rows.filter(function (p) { return !state.verifiedOnly || p.is_verified; });
+    var l = $('#list'), filtered = rows.length || state.search;
+    l.innerHTML = out.length ? '<div class="grid">' + out.map(card).join('') + '</div>' : emptyArt('search', esc(t(filtered ? 'nofit' : 'empty'))) + (filtered ? '' : '<button class="btn hot wide" id="inv">' + esc(t('invite')) + '</button>');
+    bindCards(l, out);
     on('#inv', invite, l);
   }
+  function load() {
+    var mine = ++asked;
+    guard(async function () {
+      var got = await api.discover(FEED[state.chip], searchKey(state.search));
+      if (seq !== state.nav || mine !== asked) { return; }
+      rows = got;
+      paint();
+    });
+  }
+  load();
   guard(async function () {
-    rows = await api.discover(filters());
-    var acts = await api.activity().catch(function () { return []; });
-    if (seq !== state.nav) { return; }
-    paint();
-    if (acts.some(function (n) { return !n.read_at; })) { $('#ac').insertAdjacentHTML('beforeend', '<i class="dot"></i>'); }
+    var acts = await api.activity();
+    if (seq === state.nav && acts.some(function (n) { return !n.read_at; })) { $('#ac').insertAdjacentHTML('beforeend', '<i class="dot"></i>'); }
   });
-  $('#q').addEventListener('input', function () { state.search = this.value; paint(); });
-  on('[data-c]', function (c) { state.chip = c.getAttribute('data-c'); $$('[data-c]').forEach(function (x) { x.classList.toggle('on', x === c); }); paint(); });
+  $('#q').addEventListener('input', function () { state.search = this.value; clearTimeout(wait); wait = setTimeout(load, 350); });
+  on('[data-c]', function (c) { state.chip = c.getAttribute('data-c'); $$('[data-c]').forEach(function (x) { x.classList.toggle('on', x === c); }); load(); });
   on('#fl', openFilters);
   on('#ac', function () {
     guard(async function () {
       var list = await api.activity();
+      api.seenActivity().catch(function () {});
+      $$('#ac .dot').forEach(function (x) { x.remove(); });
       /* no faces here on purpose: showing who liked you would give away the paid feature */
       var s = sheet('<div class="spread"><h2>' + esc(t('activity')) + '</h2>' + closeBtn() + '</div>' + (list.length ? list.map(function (n) {
         return '<div class="act"><span class="who">' + icon(n.type === 'message' ? 'chat' : 'heart', 'fill') + '</span><div style="flex:1">' + esc(t('n_' + n.type)) + '<div class="muted">' + esc(ago(n.created_at)) + '</div></div>' + (n.read_at ? '' : '<i class="live" style="background:var(--accent2)"></i>') + '</div>';
@@ -155,6 +161,13 @@ async function invite() {
     if (navigator.share) { await navigator.share({ title: window.CONFIG.APP_NAME, text: t('invitetext'), url: url }); }
     else { await navigator.clipboard.writeText(url); toast(t('copied')); }
   } catch (e) { /* share sheet closed */ }
+}
+/* the database stores English words, so translate an Arabic search for a city or interest */
+function searchKey(text) {
+  var s = text.trim().toLowerCase();
+  if (!s || lang !== 'ar') { return s; }
+  var hit = INTERESTS.concat(CITIES).filter(function (k) { return (INTERESTS.indexOf(k) >= 0 ? interestName(k) : cityName(k)).indexOf(s) >= 0; })[0];
+  return hit || s;
 }
 function ago(d) {
   var m = Math.max(1, Math.round((Date.now() - new Date(d).getTime()) / 60000));
@@ -208,12 +221,15 @@ function safetyButtons(p, after) {
 function openPerson(p) {
   var safe = safetyButtons(p, function () { go('discover'); });
   var s = sheet('<div class="spread"><h2>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? ' ✓' : '') + '</h2>' + closeBtn() + '</div><div class="muted">' + esc(cityName(p.city)) + '</div>' +
-    '<div data-ph><div class="skel skimg" style="margin:12px 0"></div></div><p>' + esc(p.bio) + '</p><div class="row">' + interestTags(p.interests) + '</div>' +
+    '<div data-ph><div class="skel skimg" style="margin:12px 0"></div></div><p data-bio></p><div class="row" data-int></div>' +
     '<div class="row" style="margin-top:16px;flex-wrap:nowrap"><button class="btn ghost" data-a="pass" style="flex:1">' + esc(t('pass')) + '</button><button class="btn hot heart" data-a="like" style="flex:1;position:relative">' + icon('heart') + esc(t('like')) + '</button></div>' + safe.html);
   safe.bind(s);
   guard(async function () {
-    var d = await api.details(p.id);
+    var d = await api.person(p.id);
+    p.interests = d.profile.interests || [];
     $('[data-ph]', s).innerHTML = d.photos.map(function (x) { return '<img class="hero" loading="lazy" alt="" src="' + esc(x.url) + '">'; }).join('') || art('hello');
+    $('[data-bio]', s).textContent = d.profile.bio || '';
+    $('[data-int]', s).innerHTML = interestTags(p.interests);
   });
   on('[data-a]', async function (b) {
     var a = b.getAttribute('data-a');

@@ -28,7 +28,7 @@ window.I18N.en={
  "saved": "Saved",
  "underage": "You must be 18 or older.",
  "fill": "Please fill in the highlighted fields.",
- "needphoto": "Add at least one photo.",
+ "needphoto": "Add a photo first.",
  "discover": "Discover",
  "search": "Search city or interest",
  "foryou": "For You",
@@ -135,5 +135,12 @@ window.I18N.en={
  "invite": "Invite a friend",
  "invitetext": "Join me on Sharara",
  "copied": "Link copied",
- "choosecity": "Choose your city"
+ "choosecity": "Choose your city",
+ "needphoto2": "Add a photo so other people can see you.",
+ "nowebp": "This phone can't prepare photos for upload yet.",
+ "blockedperson": "Blocked person",
+ "pose_left": "Look slightly left",
+ "pose_right": "Look slightly right",
+ "pose_nose": "Touch your nose",
+ "pose_two": "Hold up 2 fingers"
 };

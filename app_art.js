@@ -53,6 +53,7 @@
     ['Aswan', 'أسوان'], ['Asyut', 'أسيوط'], ['Arish', 'العريش'], ['Banha', 'بنها'], ['Beni Suef', 'بني سويف'], ['Damanhur', 'دمنهور'], ['Damietta', 'دمياط'], ['Faiyum', 'الفيوم'], ['Hurghada', 'الغردقة'], ['Ismailia', 'الإسماعيلية'],
     ['Kafr El Sheikh', 'كفر الشيخ'], ['Luxor', 'الأقصر'], ['Mansoura', 'المنصورة'], ['Marsa Matruh', 'مرسى مطروح'], ['Minya', 'المنيا'], ['Port Said', 'بورسعيد'], ['Qena', 'قنا'], ['Sharm El Sheikh', 'شرم الشيخ'],
     ['Shibin El Kom', 'شبين الكوم'], ['Sohag', 'سوهاج'], ['Suez', 'السويس'], ['Tanta', 'طنطا'], ['Zagazig', 'الزقازيق']];
+  window.CITIES = L.map(function (x) { return x[0]; });
   window.cityName = function (k) { var c = L.filter(function (x) { return x[0] === k; })[0]; return c ? c[lang === 'ar' ? 1 : 0] : (k || ''); };
   window.cityField = function (id, label, value) {
     return '<label for="' + id + '">' + esc(t(label)) + '</label><select id="' + id + '"><option value="">' + esc(t('choosecity')) + '</option>' +

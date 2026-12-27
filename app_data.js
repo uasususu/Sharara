@@ -1,5 +1,6 @@
 'use strict';
-/* All database access lives here. */
+/* All database access lives here. It follows the database's own rules:
+   only the columns it allows, and its functions for feed, likes and verification. */
 (function () {
   var C = window.CONFIG;
 
@@ -9,110 +10,109 @@
     return a;
   }
 
-  /* ---------- real database ---------- */
-  function real() {
-    var sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
-    var me = null;
-    async function q(p) { var r = await p; if (r.error) { throw r.error; } return r.data; }
-    async function ids(table, mine, other) {
-      var rows = await q(sb.from(table).select(other).eq(mine, me));
-      return rows.map(function (r) { return r[other]; });
-    }
-    async function profilesById(list) {
-      if (!list.length) { return {}; }
-      var out = {};
-      (await q(sb.from('profiles').select('*').in('id', list))).forEach(function (p) { out[p.id] = p; });
-      return out;
-    }
-    async function upload(bucket, blob) {
-      var path = me + '/' + Date.now() + '.jpg';
-      await q(sb.storage.from(bucket).upload(path, blob, { contentType: 'image/jpeg' }));
-      return path;
-    }
-    /* 10x13 pixel copy of the main photo: enough for a teaser, too small to recognise anyone */
-    async function tiny(blob) {
-      var bmp = await createImageBitmap(blob), c = document.createElement('canvas');
-      c.width = 10; c.height = 13;
-      var k = Math.max(c.width / bmp.width, c.height / bmp.height);
-      c.getContext('2d').drawImage(bmp, (c.width - bmp.width * k) / 2, (c.height - bmp.height * k) / 2, bmp.width * k, bmp.height * k);
-      return c.toDataURL('image/jpeg', 0.6);
-    }
-    return {
-      async session() { var s = (await sb.auth.getSession()).data.session; me = s ? s.user.id : null; return s ? { id: me, email: s.user.email, provider: (s.user.app_metadata || {}).provider } : null; },
-      login: function (email, password) { return q(sb.auth.signInWithPassword({ email: email, password: password })); },
-      signup: function (email, password) { return q(sb.auth.signUp({ email: email, password: password })); },
-      logout: function () { return sb.auth.signOut(); },
-      async me() {
-        var p = await q(sb.from('profiles').select('*').eq('id', me).maybeSingle());
-        var v = await q(sb.from('profile_private').select('birthdate,gender,interested_in,min_age,max_age,max_distance_km').eq('user_id', me).maybeSingle());
-        return p && v ? Object.assign({}, p, v) : null;
-      },
-      async saveMe(d) {
-        await q(sb.from('profiles').upsert({ id: me, name: d.name, age: ageFrom(d.birthdate), city: d.city, bio: d.bio, interests: d.interests }));
-        await q(sb.from('profile_private').upsert({ user_id: me, birthdate: d.birthdate, gender: d.gender, interested_in: d.interested_in }));
-      },
-      saveFilters: function (f) { return q(sb.from('profile_private').update({ interested_in: f.interested_in, min_age: f.min_age, max_age: f.max_age }).eq('user_id', me)); },
-      async discover(f) {
-        /* Best: a database function "discover" that filters by gender and distance. Falls back to a simple list. */
-        var r = await sb.rpc('discover');
-        var rows = r.error ? await q(sb.from('profiles').select('*').neq('id', me).gte('age', f.min_age).lte('age', f.max_age).order('last_active_at', { ascending: false }).limit(60)) : r.data;
-        var hide = [me].concat(await ids('likes', 'liker_id', 'liked_id'), await ids('passes', 'user_id', 'passed_id'), await ids('blocks', 'blocker_id', 'blocked_id'));
-        return rows.filter(function (p) { return hide.indexOf(p.id) < 0 && p.age >= f.min_age && p.age <= f.max_age; });
-      },
-      async picks() { var l = (await q(sb.from('daily_picks').select('pick_id').eq('user_id', me))).map(function (r) { return r.pick_id; }); return l; },
-      async details(id) {
-        return {
-          photos: await q(sb.from('photos').select('*').eq('user_id', id).order('position'))
-        };
-      },
-      async like(id, kind) {
-        await q(sb.from('likes').insert({ liker_id: me, liked_id: id, kind: kind }));
-        var m = await q(sb.from('matches').select('id').or('and(user_a.eq.' + me + ',user_b.eq.' + id + '),and(user_a.eq.' + id + ',user_b.eq.' + me + ')'));
-        return m.length ? m[0].id : null;
-      },
-      pass: function (id) { return q(sb.from('passes').insert({ user_id: me, passed_id: id })); },
-      async likes() {
-        var rows = await q(sb.from('likes').select('liker_id,kind').eq('liked_id', me).order('created_at', { ascending: false }));
-        var ent = await q(sb.from('entitlements').select('*').eq('user_id', me).maybeSingle()) || {};
-        var premium = !!ent.premium_until && new Date(ent.premium_until) > new Date();
-        var p = premium ? await profilesById(rows.map(function (r) { return r.liker_id; })) : {};
-        var blurs = [];
-        if (!premium && rows.length) { var b = await sb.rpc('liker_blurs'); if (!b.error && b.data) { blurs = b.data.map(function (x) { return x.blur_data; }); } }
-        return { blurs: blurs, premium: premium, roses: ent.roses || 0, boosts: ent.boosts || 0, count: rows.length, people: rows.map(function (r) { return p[r.liker_id]; }).filter(Boolean) };
-      },
-      async matches() {
-        var rows = await q(sb.from('matches').select('*').or('user_a.eq.' + me + ',user_b.eq.' + me).order('created_at', { ascending: false }));
-        var other = function (m) { return m.user_a === me ? m.user_b : m.user_a; };
-        var p = await profilesById(rows.map(other));
-        var hidden = await ids('blocks', 'blocker_id', 'blocked_id');
-        return rows.filter(function (m) { return p[other(m)] && hidden.indexOf(other(m)) < 0; }).map(function (m) { return { id: m.id, person: p[other(m)] }; });
-      },
-      async messages(match) {
-        var rows = await q(sb.from('messages').select('*').eq('match_id', match).order('created_at').limit(300));
-        return rows.map(function (m) { return { body: m.body, mine: m.sender_id === me, read: !!m.read_at, at: m.created_at }; });
-      },
-      send: function (match, body) { return q(sb.from('messages').insert({ match_id: match, sender_id: me, body: body })); },
-      block: function (id) { return q(sb.from('blocks').insert({ blocker_id: me, blocked_id: id })); },
-      unblock: function (id) { return q(sb.from('blocks').delete().eq('blocker_id', me).eq('blocked_id', id)); },
-      async blocked() { var p = await profilesById(await ids('blocks', 'blocker_id', 'blocked_id')); return Object.keys(p).map(function (k) { return p[k]; }); },
-      report: function (id, reason) { return q(sb.from('reports').insert({ reporter_id: me, reported_id: id, reason: reason })); },
-      async activity() { return q(sb.from('notifications').select('type,created_at,read_at').eq('user_id', me).order('created_at', { ascending: false }).limit(30)); },
-      async addPhoto(blob, position) {
-        var path = await upload(C.PHOTO_BUCKET, blob);
-        var url = sb.storage.from(C.PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
-        await q(sb.from('photos').insert({ user_id: me, position: position, url: url, thumb_url: url }));
-        if (position === 0) { await sb.from('profiles').update({ thumb_url: url, blur_data: await tiny(blob) }).eq('id', me); }
-      },
-      async verify(blob, pose) {
-        var path = await upload(C.VERIFY_BUCKET, blob);
-        await q(sb.from('verification_requests').insert({ user_id: me, pose: pose, selfie_path: path, status: 'pending' }));
-      },
-      active: function () { return sb.from('profiles').update({ last_active_at: new Date().toISOString() }).eq('id', me); },
-      /* needs a database function that deletes the account and its files */
-      remove: function () { return q(sb.rpc('delete_my_account')); }
-    };
+  var sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
+  var me = null;
+  async function q(p) { var r = await p; if (r.error) { throw r.error; } return r.data; }
+  async function ids(table, mine, other) {
+    var rows = await q(sb.from(table).select(other).eq(mine, me));
+    return rows.map(function (r) { return r[other]; });
   }
+  async function profilesById(list) {
+    if (!list.length) { return {}; }
+    var out = {};
+    (await q(sb.from('profiles').select('*').in('id', list))).forEach(function (p) { out[p.id] = p; });
+    return out;
+  }
+  /* 10x13 pixel copy of the main photo: enough for a teaser, too small to recognise anyone */
+  async function tiny(blob) {
+    var bmp = await createImageBitmap(blob), c = document.createElement('canvas');
+    c.width = 10; c.height = 13;
+    var k = Math.max(c.width / bmp.width, c.height / bmp.height);
+    c.getContext('2d').drawImage(bmp, (c.width - bmp.width * k) / 2, (c.height - bmp.height * k) / 2, bmp.width * k, bmp.height * k);
+    return c.toDataURL('image/webp', 0.5);
+  }
+  function put(bucket, path, blob) { return q(sb.storage.from(bucket).upload(path, blob, { contentType: 'image/webp' })); }
 
   window.ageFrom = ageFrom;
-  window.api = real();
+  window.api = {
+    async session() { var s = (await sb.auth.getSession()).data.session; me = s ? s.user.id : null; return s ? { id: me, email: s.user.email } : null; },
+    login: function (email, password) { return q(sb.auth.signInWithPassword({ email: email, password: password })); },
+    signup: function (email, password) { return q(sb.auth.signUp({ email: email, password: password })); },
+    logout: function () { return sb.auth.signOut(); },
+    async me() {
+      var p = await q(sb.from('profiles').select('*').eq('id', me).maybeSingle());
+      var v = await q(sb.from('profile_private').select('birthdate,gender,interested_in,min_age,max_age,max_distance_km').eq('user_id', me).maybeSingle());
+      return p && v ? Object.assign({}, p, v) : null;
+    },
+    /* age, photo and verified status are filled in by the database. Birthdate can only be set once. */
+    async saveMe(d) {
+      var prof = { name: d.name, city: d.city, bio: d.bio, interests: d.interests };
+      var has = await q(sb.from('profiles').select('id').eq('id', me).maybeSingle());
+      await q(has ? sb.from('profiles').update(prof).eq('id', me) : sb.from('profiles').insert(Object.assign({ id: me }, prof)));
+      var priv = await q(sb.from('profile_private').select('user_id').eq('user_id', me).maybeSingle());
+      var pref = { gender: d.gender, interested_in: d.interested_in };
+      await q(priv ? sb.from('profile_private').update(pref).eq('user_id', me) : sb.from('profile_private').insert(Object.assign({ user_id: me, birthdate: d.birthdate }, pref)));
+    },
+    saveFilters: function (f) { return q(sb.from('profile_private').update({ interested_in: f.interested_in, min_age: f.min_age, max_age: f.max_age }).eq('user_id', me)); },
+    async discover(filter, search) {
+      var rows = await q(sb.rpc('get_discover_feed', { p_filter: filter, p_search: search || null, p_limit: 20 }));
+      return rows || [];
+    },
+    async person(id) {
+      sb.rpc('record_view', { target: id }).then(function () {}, function () {});
+      var p = await q(sb.from('profiles').select('*').eq('id', id).maybeSingle());
+      return { profile: p || {}, photos: await q(sb.from('photos').select('*').eq('user_id', id).order('position')) };
+    },
+    async photos() { return q(sb.from('photos').select('*').eq('user_id', me).order('position')); },
+    async like(id, kind) {
+      await q(sb.from('likes').insert({ liker_id: me, liked_id: id, kind: kind }));
+      var m = await q(sb.from('matches').select('id').or('and(user_a.eq.' + me + ',user_b.eq.' + id + '),and(user_a.eq.' + id + ',user_b.eq.' + me + ')'));
+      return m.length ? m[0].id : null;
+    },
+    pass: function (id) { return q(sb.from('passes').insert({ user_id: me, passed_id: id })); },
+    /* the database never tells anyone who liked them, only a blurred preview */
+    async likes() {
+      var rows = await q(sb.rpc('get_likes_preview')) || [];
+      return { count: rows.length, blurs: rows.map(function (r) { return r.blur_data; }) };
+    },
+    async matches() {
+      var rows = await q(sb.from('matches').select('*').or('user_a.eq.' + me + ',user_b.eq.' + me).order('created_at', { ascending: false }));
+      var other = function (m) { return m.user_a === me ? m.user_b : m.user_a; };
+      var p = await profilesById(rows.map(other));
+      return rows.filter(function (m) { return p[other(m)]; }).map(function (m) { return { id: m.id, person: p[other(m)] }; });
+    },
+    async messages(match) {
+      var rows = await q(sb.from('messages').select('*').eq('match_id', match).order('created_at', { ascending: false }).limit(300));
+      if (rows.some(function (m) { return m.sender_id !== me && !m.read_at; })) {
+        await q(sb.from('messages').update({ read_at: new Date().toISOString() }).eq('match_id', match).neq('sender_id', me).is('read_at', null));
+      }
+      return rows.reverse().map(function (m) { return { body: m.body, mine: m.sender_id === me, read: !!m.read_at, at: m.created_at }; });
+    },
+    send: function (match, body) { return q(sb.from('messages').insert({ match_id: match, sender_id: me, body: body })); },
+    block: function (id) { return q(sb.from('blocks').insert({ blocker_id: me, blocked_id: id })); },
+    unblock: function (id) { return q(sb.from('blocks').delete().eq('blocker_id', me).eq('blocked_id', id)); },
+    /* blocked profiles are hidden by the database, so only the date can be shown */
+    async blocked() { return q(sb.from('blocks').select('blocked_id,created_at').eq('blocker_id', me)); },
+    report: function (id, reason) { return q(sb.from('reports').insert({ reporter_id: me, reported_id: id, reason: reason })); },
+    async activity() { return q(sb.from('notifications').select('type,created_at,read_at').eq('user_id', me).order('created_at', { ascending: false }).limit(30)); },
+    seenActivity: function () { return q(sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', me).is('read_at', null)); },
+    async addPhoto(blob, position) {
+      var path = me + '/' + Date.now() + '.webp';
+      await put(C.PHOTO_BUCKET, path, blob);
+      var url = sb.storage.from(C.PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+      try { await q(sb.from('photos').insert({ user_id: me, position: position, url: url, thumb_url: url, blur_data: await tiny(blob) })); }
+      catch (e) { await sb.storage.from(C.PHOTO_BUCKET).remove([path]); throw e; }
+    },
+    /* the database picks the pose and the file name */
+    startVerify: async function () { var r = await q(sb.rpc('start_verification')); return r[0]; },
+    sendSelfie: function (path, blob) { return put(C.VERIFY_BUCKET, path, blob); },
+    active: function () { return sb.rpc('touch_active').then(function () {}, function () {}); },
+    /* needs the delete_my_account database function */
+    async remove() {
+      var mine = await q(sb.from('photos').select('url').eq('user_id', me));
+      await q(sb.rpc('delete_my_account'));
+      var files = mine.map(function (x) { return x.url.split('/' + C.PHOTO_BUCKET + '/')[1]; }).filter(Boolean);
+      if (files.length) { await sb.storage.from(C.PHOTO_BUCKET).remove(files); }
+    }
+  };
 }());

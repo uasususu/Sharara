@@ -7,16 +7,11 @@ VIEWS.likes = function () {
   guard(async function () {
     var d = await api.likes();
     if (seq !== state.nav) { return; }
-    /* free users see only tiny blurred pictures: no names, ids or real photos */
-    var tiles = '';
-    for (var i = 0; !d.premium && i < Math.min(d.count, 6); i++) {
-      var pic = /^data:image\//.test(d.blurs[i] || '') ? '<img class="blur" alt="" src="' + esc(d.blurs[i]) + '">' : '<div class="blur">' + NOPHOTO + '</div>';
-      tiles += '<button type="button" class="pcard locked">' + pic + '<span class="lockic">' + icon('lock') + '</span><span class="nm"></span><span class="lk">' + esc(t('likedyou')) + '</span></button>';
-    }
-    var body = !d.count ? empty('nolikes') : d.premium ? '<div class="grid">' + d.people.map(card).join('') + '</div>' :
-      art('likes') + '<div class="card spread"><b>' + esc(t(d.count === 1 ? 'onelike' : 'manylikes', { n: d.count })) + '</b><button class="btn hot" id="un">' + esc(t('seewho')) + '</button></div><div class="grid">' + tiles + '</div>';
-    $('#list').innerHTML = body;
-    if (d.premium) { bindCards($('#list'), d.people); return; }
+    var tiles = d.blurs.slice(0, 6).map(function (b) {
+      var pic = /^data:image\//.test(b || '') ? '<img class="blur" alt="" src="' + esc(b) + '">' : '<div class="blur">' + NOPHOTO + '</div>';
+      return '<button type="button" class="pcard locked">' + pic + '<span class="lockic">' + icon('lock') + '</span><span class="nm"></span><span class="lk">' + esc(t('likedyou')) + '</span></button>';
+    }).join('');
+    $('#list').innerHTML = !d.count ? empty('nolikes') : art('likes') + '<div class="card spread"><b>' + esc(t(d.count === 1 ? 'onelike' : 'manylikes', { n: d.count })) + '</b><button class="btn hot" id="un">' + esc(t('seewho')) + '</button></div><div class="grid">' + tiles + '</div>';
     on('#un,.locked', function () { sheet('<div class="spread"><h2>Premium</h2>' + closeBtn() + '</div>' + art('likes') + '<p class="center">' + esc(t('premiumtext')) + '</p>'); });
   });
 };
@@ -75,11 +70,18 @@ VIEWS.chat = function (m) {
   });
 };
 
-/* full-screen selfie check; falls back to the phone's camera app if live camera is not allowed */
+var POSES = { 'Look slightly left': 'pose_left', 'Look slightly right': 'pose_right', 'Touch your nose': 'pose_nose', 'Hold up 2 fingers': 'pose_two' };
+/* full-screen selfie check; the database picks the pose first */
 function openVerify() {
+  guard(async function () {
+    if (!(await api.photos()).some(function (x) { return x.position === 0; })) { toast(t('needphoto')); return; }
+    showCamera(await api.startVerify());
+  });
+}
+function showCamera(req) {
   var d = document.createElement('div');
   d.className = 'cam';
-  d.innerHTML = '<div><span class="lab">' + esc(t('photover')) + '</span><br><br><span class="lab">' + esc(t('pose')) + '</span></div><div class="oval"><video autoplay playsinline muted></video></div><div>' + esc(t('frame')) + '</div>' +
+  d.innerHTML = '<div><span class="lab">' + esc(t('photover')) + '</span><br><br><span class="lab">' + esc(POSES[req.pose] ? t(POSES[req.pose]) : req.pose) + '</span></div><div class="oval"><video autoplay playsinline muted></video></div><div>' + esc(t('frame')) + '</div>' +
     '<div><button type="button" class="shutter" id="ts" aria-label="' + esc(t('take')) + '">' + icon('camera') + '</button><div>' + esc(t('take')) + '</div><button class="btn link" id="cx" style="color:#bbb">' + esc(t('cancel')) + '</button></div>';
   document.body.appendChild(d);
   var stream = null, seq = state.nav, v = $('video', d);
@@ -92,14 +94,14 @@ function openVerify() {
       stream = s; v.srcObject = s;
     }).catch(function () {});
   }
-  async function done(blob) { await api.verify(blob, 'touch_nose'); close(); toast(t('sent')); }
+  async function done(blob) { await api.sendSelfie(req.selfie_path, blob); close(); toast(t('sent')); }
   on('#cx', close, d);
   on('#ts', function () {
-    if (!stream || !v.videoWidth) { pickFile(true, done); return; }
+    if (!stream || !v.videoWidth) { pickFile(true, done, SELFIE_LIMIT); return; }
     var c = document.createElement('canvas');
     c.width = v.videoWidth; c.height = v.videoHeight;
     c.getContext('2d').drawImage(v, 0, 0);
-    c.toBlob(function (b) { if (b) { guard(function () { return done(b); }); } }, 'image/jpeg', 0.8);
+    c.toBlob(function (b) { if (b) { guard(async function () { await done(await shrink(b, SELFIE_LIMIT)); }); } }, 'image/webp', 0.8);
   }, d);
 }
 
@@ -107,15 +109,15 @@ VIEWS.profile = function () {
   var m = state.me;
   function fieldRow(k, html) { return '<div class="field"><small>' + esc(t(k)) + '</small>' + html + '</div>'; }
   page('<div class="spread"><h1>' + esc(t('profile')) + '</h1><button class="plain" id="st" style="margin-bottom:10px" aria-label="' + esc(t('settings')) + '">' + icon('gear') + '</button></div>' +
-    '<div class="grid pgrid" id="ph"></div><button class="btn wide verifybtn" id="vf">' + icon('camera') + '<span>' + esc(m.is_verified ? t('verified') : t('verify')) + (m.is_verified ? '' : '<small>' + esc(t('getbadge')) + '</small>') + '</span></button>' +
+    (m.thumb_url ? '' : '<p class="muted">' + esc(t('needphoto2')) + '</p>') + '<div class="grid pgrid" id="ph"></div><button class="btn wide verifybtn" id="vf">' + icon('camera') + '<span>' + esc(m.is_verified ? t('verified') : t('verify')) + (m.is_verified ? '' : '<small>' + esc(t('getbadge')) + '</small>') + '</span></button>' +
     '<div class="card" id="ed" style="cursor:pointer;padding:2px 14px">' + fieldRow('nameL', '<bdi>' + esc(m.name) + ', ' + esc(ageFrom(m.birthdate)) + '</bdi>') + fieldRow('bio', esc(m.bio)) + ((m.interests || []).length ? fieldRow('myinterests', '<div class="picks">' + interestTags(m.interests) + '</div>') : '') + '</div>', 'profile');
   var seq = state.nav;
   async function photos() {
-    var d = await api.details(state.user.id);
+    var list = await api.photos();
     if (seq !== state.nav) { return; }
-    $('#ph').innerHTML = d.photos.map(function (x) { return '<div class="pcard"><img alt="" src="' + esc(x.url) + '"></div>'; }).join('') +
-      (d.photos.length < 6 ? '<button type="button" class="pcard add" id="ad">' + icon('plus') + esc(t('addphoto')) + '</button>' : '');
-    on('#ad', function () { pickFile(false, async function (b) { await api.addPhoto(b, d.photos.length); state.me = await api.me(); await photos(); }); });
+    $('#ph').innerHTML = list.map(function (x) { return '<div class="pcard"><img alt="" src="' + esc(x.url) + '"></div>'; }).join('') +
+      (list.length < 4 ? '<button type="button" class="pcard add" id="ad">' + icon('plus') + esc(t('addphoto')) + '</button>' : '');
+    on('#ad', function () { pickFile(false, async function (b) { var used = list.map(function (x) { return x.position; }); await api.addPhoto(b, [0, 1, 2, 3].filter(function (n) { return used.indexOf(n) < 0; })[0]); state.me = await api.me(); await photos(); }); });
   }
   guard(photos);
   on('#ed', function () { go('setup'); });
@@ -149,7 +151,7 @@ VIEWS.settings = function () {
     guard(async function () {
       var list = await api.blocked();
       var s = sheet('<div class="spread"><h2>' + esc(t('blockedlist')) + '</h2>' + closeBtn() + '</div>' + (list.length ? list.map(function (p) {
-        return '<div class="card spread"><span>' + esc(p.name) + '</span><button class="chip" data-u="' + esc(p.id) + '">' + esc(t('unblock')) + '</button></div>';
+        return '<div class="card spread"><span>' + esc(t('blockedperson')) + ' • ' + esc(new Date(p.created_at).toLocaleDateString(lang)) + '</span><button class="chip" data-u="' + esc(p.blocked_id) + '">' + esc(t('unblock')) + '</button></div>';
       }).join('') : empty('none')));
       on('[data-u]', async function (b) { if (await guard(function () { return api.unblock(b.getAttribute('data-u')); })) { b.closest('.card').remove(); } }, s);
     });

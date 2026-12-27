@@ -59,20 +59,28 @@ function isLive(p) { return !!p.last_active_at && Date.now() - new Date(p.last_a
 function badge() { return '<i class="badge">' + icon('check') + '</i>'; }
 function closeBtn() { return '<button type="button" class="btn ghost round" data-close aria-label="close">' + icon('x') + '</button>'; }
 
-/* shrink pictures before upload (also strips location data from the file) */
-async function shrink(file) {
+/* shrink pictures to what the storage accepts: WebP under a size limit (also strips location data) */
+async function shrink(file, limit) {
   var bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  var k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
   var c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  return new Promise(function (res, rej) { c.toBlob(function (b) { if (b) { res(b); } else { rej(new Error('image')); } }, 'image/jpeg', 0.8); });
+  for (var side = 1080; side >= 240; side = Math.round(side * 0.8)) {
+    var k = Math.min(1, side / Math.max(bmp.width, bmp.height));
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    for (var quality = 0.8; quality >= 0.5; quality -= 0.15) {
+      var b = await new Promise(function (res) { c.toBlob(res, 'image/webp', quality); });
+      if (!b || b.type !== 'image/webp') { throw new Error(t('nowebp')); }
+      if (b.size <= limit) { return b; }
+    }
+  }
+  throw new Error('image too large');
 }
-function pickFile(capture, done) {
+var PHOTO_LIMIT = 100000, SELFIE_LIMIT = 60000;
+function pickFile(capture, done, limit) {
   var i = document.createElement('input');
   i.type = 'file'; i.accept = 'image/*';
   if (capture) { i.setAttribute('capture', 'user'); }
-  i.onchange = function () { if (i.files[0]) { guard(async function () { await done(await shrink(i.files[0])); }); } };
+  i.onchange = function () { if (i.files[0]) { guard(async function () { await done(await shrink(i.files[0], limit || PHOTO_LIMIT)); }); } };
   i.click();
 }
 
