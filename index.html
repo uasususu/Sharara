@@ -122,19 +122,27 @@ input.one[type=range]{background:linear-gradient(90deg,var(--accent2) var(--p),v
 .oval video{width:100%;height:100%;object-fit:cover;border-radius:50%;transform:scaleX(-1);background:#2c2826;border:3px solid #f1d9c9}
 .shutter{width:66px;height:66px;border-radius:50%;background:var(--accent2);border:3px solid #fff;outline:3px solid var(--accent2);color:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto 6px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.art{width:100%;max-width:250px;height:auto;display:block;margin:0 auto}
+.empty{text-align:center;color:var(--muted);padding:34px 16px 0}.empty p{max-width:280px;margin:14px auto}
+.nophoto{width:100%;height:100%;display:block}
+.picks{display:flex;flex-wrap:wrap;gap:8px}
+.itag{display:inline-flex;align-items:center;gap:6px;cursor:default}.picks .itag{cursor:pointer}
+.auth .art{max-width:230px;margin-bottom:6px}.auth h1{margin-top:12px}
+.auth .logo{width:52px;height:52px;border-radius:15px;margin-bottom:10px}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
-<script src="config.js"></script>
-<script src="i18n_en.js"></script>
-<script src="i18n_ar.js"></script>
-<script src="app_icons.js"></script>
-<script src="app_motion.js"></script>
-<script src="app_data.js"></script>
-<script src="app_core.js"></script>
-<script src="app_views1.js"></script>
-<script src="app_views2.js"></script>
+<script src="config.js?v=3"></script>
+<script src="i18n_en.js?v=3"></script>
+<script src="i18n_ar.js?v=3"></script>
+<script src="app_icons.js?v=3"></script>
+<script src="app_motion.js?v=3"></script>
+<script src="app_art.js?v=3"></script>
+<script src="app_data.js?v=3"></script>
+<script src="app_core.js?v=3"></script>
+<script src="app_views1.js?v=3"></script>
+<script src="app_views2.js?v=3"></script>
 </body>
 </html>

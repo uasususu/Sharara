@@ -1,5 +1,5 @@
 'use strict';
-function empty(k) { return '<p class="muted center" style="margin-top:48px">' + esc(t(k)) + '</p>'; }
+function empty(k) { return emptyArt(k === 'nolikes' ? 'likes' : k === 'nochats' ? 'chats' : 'calm', esc(t(k))); }
 
 VIEWS.likes = function () {
   page('<h1>' + esc(t('likes')) + '</h1><div id="list">' + skeletonHtml(1) + '</div>', 'likes');
@@ -9,7 +9,7 @@ VIEWS.likes = function () {
     if (seq !== state.nav) { return; }
     /* free users get only the number, never names or photos */
     var body = !d.count ? empty('nolikes') : d.premium ? '<div class="grid">' + d.people.map(card).join('') + '</div>' :
-      '<div class="card center" style="padding:30px 16px"><div class="bigic">' + icon('heart') + '</div><h2>' + d.count + '</h2><p class="muted">' + esc(t('likecount')) + '</p></div>';
+      '<div class="card center" style="padding:24px 16px">' + art('likes') + '<h2 style="margin-top:12px">' + d.count + '</h2><p class="muted">' + esc(t('likecount')) + '</p></div>';
     $('#list').innerHTML = body;
     if (d.premium) { bindCards($('#list'), d.people); }
   });
@@ -102,15 +102,13 @@ VIEWS.profile = function () {
   function fieldRow(k, html) { return '<div class="field"><small>' + esc(t(k)) + '</small>' + html + '</div>'; }
   page('<div class="spread"><h1>' + esc(t('profile')) + '</h1><button class="plain" id="st" style="margin-bottom:10px" aria-label="' + esc(t('settings')) + '">' + icon('gear') + '</button></div>' +
     '<div class="grid pgrid" id="ph"></div><button class="btn wide verifybtn" id="vf">' + icon('camera') + '<span>' + esc(m.is_verified ? t('verified') : t('verify')) + (m.is_verified ? '' : '<small>' + esc(t('getbadge')) + '</small>') + '</span></button>' +
-    '<div class="card" id="ed" style="cursor:pointer;padding:2px 14px">' + fieldRow('nameL', '<bdi>' + esc(m.name) + ', ' + esc(ageFrom(m.birthdate)) + '</bdi>') + fieldRow('bio', esc(m.bio)) + '<div id="prm"></div></div>', 'profile');
+    '<div class="card" id="ed" style="cursor:pointer;padding:2px 14px">' + fieldRow('nameL', '<bdi>' + esc(m.name) + ', ' + esc(ageFrom(m.birthdate)) + '</bdi>') + fieldRow('bio', esc(m.bio)) + ((m.interests || []).length ? fieldRow('myinterests', '<div class="picks">' + interestTags(m.interests) + '</div>') : '') + '</div>', 'profile');
   var seq = state.nav;
   async function photos() {
     var d = await api.details(state.user.id);
     if (seq !== state.nav) { return; }
     $('#ph').innerHTML = d.photos.map(function (x) { return '<div class="pcard"><img alt="" src="' + esc(x.url) + '"></div>'; }).join('') +
       (d.photos.length < 6 ? '<button type="button" class="pcard add" id="ad">' + icon('plus') + esc(t('addphoto')) + '</button>' : '');
-    var q = d.prompts[0];
-    $('#prm').innerHTML = q ? fieldRow('promptL', '<b>' + esc(q.question) + '</b><div>' + esc(q.answer) + '</div>') : '';
     on('#ad', function () { pickFile(false, async function (b) { await api.addPhoto(b, d.photos.length); state.me = await api.me(); await photos(); }); });
   }
   guard(photos);

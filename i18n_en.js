@@ -1,7 +1,7 @@
 window.I18N=window.I18N||{};
 window.I18N.en={
  "tagline": "Find someone worth your time.",
- "sub": "Verified profiles, thoughtful prompts, zero noise.",
+ "sub": "Verified profiles, shared interests, zero noise.",
  "google": "Continue with Google",
  "or": "or",
  "email": "Email address",
@@ -21,7 +21,6 @@ window.I18N.en={
  "everyone": "Everyone",
  "bio": "Bio",
  "interests": "Interests (comma separated)",
- "prompt": "My ideal Sunday…",
  "photos": "Photos",
  "addphoto": "Add Photo",
  "continue": "Continue",
@@ -35,7 +34,7 @@ window.I18N.en={
  "foryou": "For You",
  "recent": "Recently Active",
  "picks": "Daily Top Picks",
- "empty": "No one new right now. Check back later or widen your filters.",
+ "empty": "No one new right now. Check back soon.",
  "filters": "Filters",
  "agemin": "Youngest age",
  "agemax": "Oldest age",
@@ -104,7 +103,6 @@ window.I18N.en={
  "take": "Take Selfie",
  "getbadge": "Get verified badge",
  "nameL": "Name",
- "promptL": "Prompt",
  "emailL": "Email",
  "g_account": "Account",
  "g_privacy": "Privacy & Notifications",
@@ -119,5 +117,12 @@ window.I18N.en={
  "shortpw": "Use at least 8 characters.",
  "confirmon": "Turn off \"Confirm email\" in Supabase, then log in.",
  "likecount": "people liked you",
- "g_privacy2": "Privacy"
+ "g_privacy2": "Privacy",
+ "badlogin": "Wrong email or password. New here? Create an account.",
+ "taken": "This email already has an account.",
+ "pick5": "Interests (pick up to 5)",
+ "max5": "You can pick up to 5.",
+ "myinterests": "Interests",
+ "noprofile": "You're signed in, but your profile couldn't load.",
+ "retry": "Try again"
 };

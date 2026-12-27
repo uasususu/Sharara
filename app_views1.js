@@ -3,7 +3,7 @@ VIEWS.auth = function () {
   var creating = false, C = window.CONFIG;
   var links = [['TERMS_URL', 'terms'], ['PRIVACY_URL', 'privacy']].filter(function (x) { return C[x[0]]; })
     .map(function (x) { return '<button type="button" data-l="' + x[0] + '">' + esc(t(x[1])) + '</button>'; }).join(' &amp; ');
-  page('<div class="auth"><img class="logo" src="icon.svg" alt=""><h1>' + esc(t('tagline')) + '</h1><p class="muted" style="margin:0 auto 26px;max-width:290px">' + esc(t('sub')) + '</p>' +
+  page('<div class="auth"><img class="logo" src="icon.svg" alt="">' + art('hero') + '<h1>' + esc(t('tagline')) + '</h1><p class="muted" style="margin:0 auto 26px;max-width:290px">' + esc(t('sub')) + '</p>' +
     '<div class="float"><label for="em">' + esc(t('email')) + '</label><input type="email" id="em" autocomplete="email" placeholder="you@example.com"></div>' +
     '<div class="float" style="margin-top:10px"><label for="pw">' + esc(t('password')) + '</label><input type="password" id="pw" autocomplete="current-password" placeholder="••••••••"></div>' +
     '<button class="btn wide" id="go">' + esc(t('login')) + '</button><button class="btn link wide" id="sw">' + esc(t('newhere')) + '</button>' +
@@ -21,8 +21,13 @@ VIEWS.auth = function () {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { lxShake($('#em').parentNode); return; }
     if (!pw || (creating && pw.length < 8)) { lxShake($('#pw').parentNode); toast(t('shortpw')); return; }
     b.disabled = true;
-    var r = await guard(function () { return creating ? api.signup(email, pw) : api.login(email, pw); });
-    if (r === null) { b.disabled = false; return; }
+    var r;
+    try { r = await (creating ? api.signup(email, pw) : api.login(email, pw)); }
+    catch (e) {
+      var m = String(e && e.message);
+      toast(/invalid login/i.test(m) ? t('badlogin') : /already registered/i.test(m) ? t('taken') : t('error') + ' (' + m + ')');
+      b.disabled = false; return;
+    }
     if (!r.session) { b.disabled = false; toast(t('confirmon')); return; }
     boot();
   }
@@ -44,20 +49,25 @@ var SEEK = [['woman', 'women'], ['man', 'men'], ['all', 'everyone']];
 VIEWS.setup = function () {
   var m = state.me || {};
   var max = new Date(); max.setFullYear(max.getFullYear() - 18);
-  page((state.me ? '<button class="plain" id="bk" aria-label="back">' + icon('back') + '</button>' : '') + '<h1>' + esc(t('about')) + '</h1>' + field('nm', 'name', m.name) + field('bd', 'birth', m.birthdate, 'date') + field('ct', 'city', m.city) +
+  var picked = (m.interests || []).filter(function (k) { return INTERESTS.indexOf(k) >= 0; });
+  page((state.me ? '<button class="plain" id="bk" aria-label="back">' + icon('back') + '</button>' : '') + (state.me ? '' : art('hello')) + '<h1>' + esc(t('about')) + '</h1>' + field('nm', 'name', m.name) + field('bd', 'birth', m.birthdate, 'date') + field('ct', 'city', m.city) +
     '<label>' + esc(t('gender')) + '</label>' + choice('gn', window.CONFIG.GENDERS.map(function (g) { return [g, g]; }), m.gender) +
     '<label>' + esc(t('seeking')) + '</label>' + choice('sk', SEEK, m.interested_in ? seekingKey(m.interested_in) : null) +
     '<label for="bi">' + esc(t('bio')) + '</label><textarea id="bi" rows="3" maxlength="300">' + esc(m.bio) + '</textarea>' +
-    field('it', 'interests', (m.interests || []).join(', ')) +
-    '<label for="pr">' + esc(t('prompt')) + '</label><input id="pr" maxlength="150">' +
+    '<label>' + esc(t('pick5')) + '</label><div class="picks" id="it">' + INTERESTS.map(function (k) { return '<button type="button" class="chip itag' + (picked.indexOf(k) >= 0 ? ' on' : '') + '" data-k="' + k + '" aria-pressed="' + (picked.indexOf(k) >= 0) + '">' + interestIcon(k) + esc(interestName(k)) + '</button>'; }).join('') + '</div>' +
     '<button class="btn wide" id="sv">' + esc(t('continue')) + '</button>');
   $('#bd').max = max.toISOString().slice(0, 10);
   bindChoice('gn'); bindChoice('sk');
   on('#bk', function () { go('profile'); });
-  if (state.me) { guard(async function () { var d = await api.details(state.user.id); if (d.prompts[0] && $('#pr')) { $('#pr').value = d.prompts[0].answer; } }); }
+  on('#it [data-k]', function (c) {
+    var k = c.getAttribute('data-k'), i = picked.indexOf(k);
+    if (i >= 0) { picked.splice(i, 1); } else if (picked.length >= 5) { lxShake(c); toast(t('max5')); return; } else { picked.push(k); }
+    c.classList.toggle('on', i < 0);
+    c.setAttribute('aria-pressed', i < 0);
+  });
   on('#sv', async function (b) {
     var d = { name: $('#nm').value.trim(), birthdate: $('#bd').value, city: $('#ct').value.trim(), bio: $('#bi').value.trim(),
-      interests: $('#it').value.split(/[,،]/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 8), gender: chosen('gn') };
+      interests: picked.slice(), gender: chosen('gn') };
     var sk = chosen('sk');
     var bad = [];
     if (d.name.length < 2) { bad.push('#nm'); }
@@ -71,7 +81,6 @@ VIEWS.setup = function () {
     b.disabled = true;
     var ok = await guard(async function () {
       await api.saveMe(d);
-      await api.savePrompt(window.I18N.en.prompt, $('#pr').value.trim());
       state.me = await api.me();
     });
     if (ok) { go('profile'); toast(t('saved')); } else { b.disabled = false; }
@@ -80,7 +89,7 @@ VIEWS.setup = function () {
 
 function card(p) {
   var sub = esc(p.city) + (p.distance_km != null ? ' • <bdi>' + Math.max(1, Math.round(p.distance_km)) + ' ' + esc(t('km')) + '</bdi>' : '');
-  return '<div class="tile"><button type="button" class="pcard" data-p="' + esc(p.id) + '">' + (p.thumb_url ? '<img loading="lazy" alt="" src="' + esc(p.thumb_url) + '">' : '') +
+  return '<div class="tile"><button type="button" class="pcard" data-p="' + esc(p.id) + '">' + (p.thumb_url ? '<img loading="lazy" alt="" src="' + esc(p.thumb_url) + '">' : NOPHOTO) +
     '<span class="info"><b>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? badge() : '') + '</b>' + (isLive(p) ? '<i class="live"></i>' : '') + sub + '</span></button>' +
     '<button type="button" class="fav heart" data-f="' + esc(p.id) + '" aria-label="' + esc(t('like')) + '">' + icon('heart') + '</button></div>';
 }
@@ -111,11 +120,11 @@ VIEWS.discover = function () {
     var s = state.search.toLowerCase();
     var out = rows.filter(function (p) {
       if (state.verifiedOnly && !p.is_verified) { return false; }
-      return !s || (p.city + ' ' + (p.interests || []).join(' ')).toLowerCase().indexOf(s) >= 0;
+      return !s || (p.city + ' ' + (p.interests || []).map(function (k) { return k + ' ' + interestName(k); }).join(' ')).toLowerCase().indexOf(s) >= 0;
     });
     if (state.chip === 'recent') { out.sort(function (a, b) { return String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')); }); }
     var l = $('#list');
-    l.innerHTML = out.length ? '<div class="grid">' + out.map(card).join('') + '</div>' : '<p class="muted center" style="margin-top:40px">' + esc(t('empty')) + '</p>';
+    l.innerHTML = out.length ? '<div class="grid">' + out.map(card).join('') + '</div>' : emptyArt('search', esc(t('empty')));
     bindCards(l, rows);
   }
   guard(async function () {
@@ -134,7 +143,7 @@ VIEWS.discover = function () {
       /* no faces here on purpose: showing who liked you would give away the paid feature */
       var s = sheet('<div class="spread"><h2>' + esc(t('activity')) + '</h2>' + closeBtn() + '</div>' + (list.length ? list.map(function (n) {
         return '<div class="act"><span class="who">' + icon(n.type === 'message' ? 'chat' : 'heart', 'fill') + '</span><div style="flex:1">' + esc(t('n_' + n.type)) + '<div class="muted">' + esc(ago(n.created_at)) + '</div></div>' + (n.read_at ? '' : '<i class="live" style="background:var(--accent2)"></i>') + '</div>';
-      }).join('') : '<p class="muted">' + esc(t('none')) + '</p>') + '<button class="btn wide" id="see">' + esc(t('seeliked')) + '</button>');
+      }).join('') : emptyArt('calm', esc(t('none')))) + '<button class="btn wide" id="see">' + esc(t('seeliked')) + '</button>');
       on('#see', function () { go('likes'); }, s);
     });
   });
@@ -191,13 +200,12 @@ function safetyButtons(p, after) {
 function openPerson(p) {
   var safe = safetyButtons(p, function () { go('discover'); });
   var s = sheet('<div class="spread"><h2>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? ' ✓' : '') + '</h2>' + closeBtn() + '</div><div class="muted">' + esc(p.city) + '</div>' +
-    '<div data-ph><div class="skel skimg" style="margin:12px 0"></div></div><p>' + esc(p.bio) + '</p><div class="row">' + (p.interests || []).map(function (i) { return '<span class="chip">' + esc(i) + '</span>'; }).join('') + '</div><div data-pr></div>' +
+    '<div data-ph><div class="skel skimg" style="margin:12px 0"></div></div><p>' + esc(p.bio) + '</p><div class="row">' + interestTags(p.interests) + '</div>' +
     '<div class="row" style="margin-top:16px;flex-wrap:nowrap"><button class="btn ghost" data-a="pass" style="flex:1">' + esc(t('pass')) + '</button><button class="btn hot heart" data-a="like" style="flex:1;position:relative">' + icon('heart') + esc(t('like')) + '</button></div>' + safe.html);
   safe.bind(s);
   guard(async function () {
     var d = await api.details(p.id);
-    $('[data-ph]', s).innerHTML = d.photos.map(function (x) { return '<img class="hero" loading="lazy" alt="" src="' + esc(x.url) + '">'; }).join('');
-    $('[data-pr]', s).innerHTML = d.prompts.map(function (x) { return '<div class="card"><div class="muted">' + esc(x.question) + '</div><h3>' + esc(x.answer) + '</h3></div>'; }).join('');
+    $('[data-ph]', s).innerHTML = d.photos.map(function (x) { return '<img class="hero" loading="lazy" alt="" src="' + esc(x.url) + '">'; }).join('') || art('hello');
   });
   on('[data-a]', async function (b) {
     var a = b.getAttribute('data-a');
@@ -217,7 +225,7 @@ function showMatch(id, p) {
   d.className = 'match';
   var about = (p.interests || [])[0];
   d.innerHTML = '<h1>' + esc(t('match')) + '</h1><div>' + esc(t('both', { n: p.name })) + '</div><div class="pair"><img alt="" src="' + esc(state.me.thumb_url || 'icon.svg') + '"><img alt="" src="' + esc(p.thumb_url || 'icon.svg') + '"><i>' + icon('heart', 'fill') + '</i></div>' +
-    (about ? '<div class="bubble">' + esc(t('askabout', { x: about })) + '</div>' : '') +
+    (about ? '<div class="bubble">' + esc(t('askabout', { x: interestName(about) })) + '</div>' : '') +
     '<div class="acts"><button class="btn hot wide" data-m>' + esc(t('sendmsg')) + '</button><button class="btn link wide" data-k>' + esc(t('keep')) + '</button></div>';
   for (var i = 0; i < 26; i++) {
     var c = document.createElement('i');

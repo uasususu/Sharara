@@ -54,8 +54,7 @@
       async picks() { var l = (await q(sb.from('daily_picks').select('pick_id').eq('user_id', me))).map(function (r) { return r.pick_id; }); return l; },
       async details(id) {
         return {
-          photos: await q(sb.from('photos').select('*').eq('user_id', id).order('position')),
-          prompts: await q(sb.from('prompts').select('*').eq('user_id', id).order('position'))
+          photos: await q(sb.from('photos').select('*').eq('user_id', id).order('position'))
         };
       },
       async like(id, kind) {
@@ -93,10 +92,6 @@
         var url = sb.storage.from(C.PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
         await q(sb.from('photos').insert({ user_id: me, position: position, url: url, thumb_url: url }));
         if (position === 0) { await sb.from('profiles').update({ thumb_url: url }).eq('id', me); }
-      },
-      async savePrompt(question, answer) {
-        await q(sb.from('prompts').delete().eq('user_id', me));
-        if (answer) { await q(sb.from('prompts').insert({ user_id: me, position: 0, question: question, answer: answer })); }
       },
       async verify(blob, pose) {
         var path = await upload(C.VERIFY_BUCKET, blob);

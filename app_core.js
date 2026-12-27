@@ -76,15 +76,21 @@ function pickFile(capture, done) {
   i.click();
 }
 
+/* signed in but the database said no: say why instead of leaving a dead screen */
+function bootFail(e) {
+  page(emptyArt('calm', esc(t('noprofile')) + '<br><bdi>' + esc(e && e.message) + '</bdi>') + '<button class="btn wide" id="rt">' + esc(t('retry')) + '</button><button class="btn ghost wide" id="out">' + esc(t('logout')) + '</button>');
+  on('#rt', boot);
+  on('#out', async function () { await guard(api.logout); state.user = state.me = null; go('auth'); });
+}
 async function boot() {
   setLang(lang);
-  await guard(async function () {
+  try {
     state.user = await api.session();
     if (!state.user) { go('auth'); return; }
     state.me = await api.me();
     if (!state.me) { go('setup'); return; }
     if (showOnline()) { api.active(); }
     go('discover');
-  });
+  } catch (e) { console.error(e); if (state.user) { bootFail(e); } else { go('auth'); toast(t('error') + ' (' + e.message + ')'); } }
 }
 window.addEventListener('DOMContentLoaded', boot);
