@@ -1,0 +1,222 @@
+'use strict';
+VIEWS.auth = function () {
+  page('<div class="auth"><img class="logo" src="icon.svg" alt=""><h1>' + esc(t('tagline')) + '</h1><p class="muted" style="margin:0 auto 26px;max-width:290px">' + esc(t('sub')) + '</p>' +
+    '<button class="btn white wide" id="g">' + gIcon + esc(t('google')) + '</button><div class="or">' + esc(t('or')) + '</div>' +
+    '<div class="float"><label for="em">' + esc(t('email')) + '</label><input type="email" id="em" autocomplete="email" placeholder="you@example.com"></div><button class="btn wide" id="go">' + esc(t('emailgo')) + '</button>' +
+    '<p class="fine">' + esc(t('agree')) + ' <button type="button" data-l="TERMS_URL">' + esc(t('terms')) + '</button> &amp; <button type="button" data-l="PRIVACY_URL">' + esc(t('privacy')) + '</button></p><p><button class="chip" id="ln">' + esc(t('language')) + '</button></p></div>');
+  on('#g', function () { guard(api.google); });
+  on('[data-l]', function (b) { var u = window.CONFIG[b.getAttribute('data-l')]; if (u) { location.href = u; } else { toast(t('soon')); } });
+  on('#ln', function () { setLang(lang === 'ar' ? 'en' : 'ar'); go('auth'); });
+  on('#go', async function (b) {
+    var v = $('#em').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { lxShake('.float'); return; }
+    b.disabled = true;
+    if (await guard(function () { return api.magic(v); })) { toast(t('linksent')); } else { b.disabled = false; }
+  });
+};
+
+function field(id, label, value, type) { return '<label for="' + id + '">' + esc(t(label)) + '</label><input id="' + id + '" type="' + (type || 'text') + '" value="' + esc(value) + '" maxlength="120">'; }
+function choice(id, opts, selected) {
+  return '<div class="row" id="' + id + '">' + opts.map(function (o) { return '<button type="button" class="chip' + (o[0] === selected ? ' on' : '') + '" data-v="' + o[0] + '">' + esc(t(o[1])) + '</button>'; }).join('') + '</div>';
+}
+function bindChoice(id, root) { on('#' + id + ' .chip', function (c) { $$('#' + id + ' .chip', root).forEach(function (x) { x.classList.toggle('on', x === c); }); }, root); }
+function chosen(id) { var c = $('#' + id + ' .chip.on'); return c ? c.getAttribute('data-v') : null; }
+function seekingKey(list) { return !list || list.length > 1 ? 'all' : list[0]; }
+function seekingList(k) { return k === 'all' ? window.CONFIG.GENDERS.slice() : [k]; }
+var SEEK = [['woman', 'women'], ['man', 'men'], ['all', 'everyone']];
+
+/* sign-up and edit share one form */
+VIEWS.setup = function () {
+  var m = state.me || {};
+  var max = new Date(); max.setFullYear(max.getFullYear() - 18);
+  page('<h1>' + esc(t('about')) + '</h1>' + field('nm', 'name', m.name) + field('bd', 'birth', m.birthdate, 'date') + field('ct', 'city', m.city) +
+    '<label>' + esc(t('gender')) + '</label>' + choice('gn', window.CONFIG.GENDERS.map(function (g) { return [g, g]; }), m.gender) +
+    '<label>' + esc(t('seeking')) + '</label>' + choice('sk', SEEK, m.interested_in ? seekingKey(m.interested_in) : null) +
+    '<label for="bi">' + esc(t('bio')) + '</label><textarea id="bi" rows="3" maxlength="300">' + esc(m.bio) + '</textarea>' +
+    field('it', 'interests', (m.interests || []).join(', ')) +
+    '<label for="pr">' + esc(t('prompt')) + '</label><input id="pr" maxlength="150">' +
+    '<button class="btn wide" id="sv">' + esc(t('continue')) + '</button>');
+  $('#bd').max = max.toISOString().slice(0, 10);
+  bindChoice('gn'); bindChoice('sk');
+  if (state.me) { guard(async function () { var d = await api.details(state.user.id); if (d.prompts[0] && $('#pr')) { $('#pr').value = d.prompts[0].answer; } }); }
+  on('#sv', async function (b) {
+    var d = { name: $('#nm').value.trim(), birthdate: $('#bd').value, city: $('#ct').value.trim(), bio: $('#bi').value.trim(),
+      interests: $('#it').value.split(/[,،]/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 8), gender: chosen('gn') };
+    var sk = chosen('sk');
+    var bad = [];
+    if (d.name.length < 2) { bad.push('#nm'); }
+    if (!d.birthdate) { bad.push('#bd'); }
+    if (d.city.length < 2) { bad.push('#ct'); }
+    if (!d.gender) { bad.push('#gn'); }
+    if (!sk) { bad.push('#sk'); }
+    if (bad.length) { lxShake(bad); toast(t('fill')); return; }
+    if (ageFrom(d.birthdate) < 18) { lxShake('#bd'); toast(t('underage')); return; }
+    d.interested_in = seekingList(sk);
+    b.disabled = true;
+    var ok = await guard(async function () {
+      await api.saveMe(d);
+      await api.savePrompt(window.I18N.en.prompt, $('#pr').value.trim());
+      state.me = await api.me();
+    });
+    if (ok) { go('profile'); toast(t('saved')); } else { b.disabled = false; }
+  });
+};
+
+function card(p) {
+  var sub = esc(p.city) + (p.distance_km != null ? ' • <bdi>' + Math.max(1, Math.round(p.distance_km)) + ' ' + esc(t('km')) + '</bdi>' : '');
+  return '<div class="tile"><button type="button" class="pcard" data-p="' + esc(p.id) + '">' + (p.thumb_url ? '<img loading="lazy" alt="" src="' + esc(p.thumb_url) + '">' : '') +
+    '<span class="info"><b>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? badge() : '') + '</b>' + (isLive(p) ? '<i class="live"></i>' : '') + sub + '</span></button>' +
+    '<button type="button" class="fav heart" data-f="' + esc(p.id) + '" aria-label="' + esc(t('like')) + '">' + icon('heart', 'fill') + '</button></div>';
+}
+function bindCards(root, rows) {
+  var find = function (id) { return rows.filter(function (p) { return p.id === id; })[0]; };
+  on('[data-p]', function (el) { openPerson(find(el.getAttribute('data-p'))); }, root);
+  on('[data-f]', async function (b) {
+    var p = find(b.getAttribute('data-f'));
+    b.disabled = true; lxHeartBurst(b);
+    var r = await guard(function () { return api.like(p.id, 'like'); });
+    if (r === null) { b.disabled = false; return; }
+    setTimeout(function () { go('discover'); if (typeof r === 'string') { showMatch(r, p); } }, 500);
+  }, root);
+}
+function filters() {
+  var m = state.me;
+  return { interested_in: m.interested_in, min_age: Math.max(18, m.min_age || 18), max_age: m.max_age || 50, max_distance_km: m.max_distance_km || 50 };
+}
+
+VIEWS.discover = function () {
+  page('<div class="spread"><h1>' + esc(t('discover')) + '</h1><div class="row" style="align-items:center;margin-bottom:12px"><button class="btn round" id="fl" style="width:36px;height:36px" aria-label="' + esc(t('filters')) + '">' + icon('sliders') + '</button>' +
+    '<button class="plain" id="ac" aria-label="' + esc(t('activity')) + '">' + icon('heart') + '</button></div></div>' +
+    '<div class="search">' + icon('search') + '<input id="q" type="search" placeholder="' + esc(t('search')) + '" value="' + esc(state.search) + '"></div>' +
+    '<div class="chips">' + ['foryou', 'recent', 'picks'].map(function (c) { return '<button class="chip' + (state.chip === c ? ' on' : '') + '" data-c="' + c + '">' + esc(t(c)) + '</button>'; }).join('') + '</div>' +
+    '<div id="list">' + skeletonHtml(2) + '</div>', 'discover');
+  var seq = state.nav, rows = [], picks = [];
+  function paint() {
+    var s = state.search.toLowerCase();
+    var out = rows.filter(function (p) {
+      if (state.verifiedOnly && !p.is_verified) { return false; }
+      if (state.chip === 'picks' && picks.indexOf(p.id) < 0) { return false; }
+      return !s || (p.city + ' ' + (p.interests || []).join(' ')).toLowerCase().indexOf(s) >= 0;
+    });
+    if (state.chip === 'recent') { out.sort(function (a, b) { return String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')); }); }
+    var l = $('#list');
+    l.innerHTML = out.length ? '<div class="grid">' + out.map(card).join('') + '</div>' : '<p class="muted center" style="margin-top:40px">' + esc(t('empty')) + '</p>';
+    bindCards(l, rows);
+  }
+  guard(async function () {
+    rows = await api.discover(filters());
+    picks = await api.picks();
+    var acts = await api.activity().catch(function () { return []; });
+    if (seq !== state.nav) { return; }
+    paint();
+    if (acts.some(function (n) { return !n.read_at; })) { $('#ac').insertAdjacentHTML('beforeend', '<i class="dot"></i>'); }
+  });
+  $('#q').addEventListener('input', function () { state.search = this.value; paint(); });
+  on('[data-c]', function (c) { state.chip = c.getAttribute('data-c'); $$('[data-c]').forEach(function (x) { x.classList.toggle('on', x === c); }); paint(); });
+  on('#fl', openFilters);
+  on('#ac', function () {
+    guard(async function () {
+      var list = await api.activity();
+      /* no faces here on purpose: showing who liked you would give away the paid feature */
+      var s = sheet('<div class="spread"><h2>' + esc(t('activity')) + '</h2>' + closeBtn() + '</div>' + (list.length ? list.map(function (n) {
+        return '<div class="act"><span class="who">' + icon(n.type === 'message' ? 'chat' : 'heart', 'fill') + '</span><div style="flex:1">' + esc(t('n_' + n.type)) + '<div class="muted">' + esc(ago(n.created_at)) + '</div></div>' + (n.read_at ? '' : '<i class="live" style="background:var(--accent2)"></i>') + '</div>';
+      }).join('') : '<p class="muted">' + esc(t('none')) + '</p>') + '<button class="btn wide" id="see">' + esc(t('seeliked')) + '</button>');
+      on('#see', function () { go('likes'); }, s);
+    });
+  });
+};
+function ago(d) {
+  var m = Math.max(1, Math.round((Date.now() - new Date(d).getTime()) / 60000));
+  var f = new Intl.RelativeTimeFormat(lang, { numeric: 'always', style: 'short' });
+  return m < 60 ? f.format(-m, 'minute') : m < 1440 ? f.format(-Math.round(m / 60), 'hour') : f.format(-Math.round(m / 1440), 'day');
+}
+
+function openFilters() {
+  var f = filters(), on1 = state.verifiedOnly;
+  function r(id, val, min, max, label) { return '<input type="range" id="' + id + '" aria-label="' + esc(t(label)) + '" min="' + min + '" max="' + max + '" value="' + val + '">'; }
+  var hi = Math.max(60, f.max_age);
+  var s = sheet('<div class="spread"><h2>' + esc(t('filters')) + '</h2>' + closeBtn() + '</div>' +
+    '<div class="card"><label style="margin-top:0">' + esc(t('seeking')) + '</label>' + choice('fs', SEEK, seekingKey(f.interested_in)).replace('class="row"', 'class="seg"') + '</div>' +
+    '<div class="card"><div class="spread"><b>' + esc(t('agerange')) + '</b><bdi class="tag" id="agv"></bdi></div><div class="dual"><span class="track"></span><span class="on" id="fillbar"></span>' + r('a1', f.min_age, 18, hi, 'agemin') + r('a2', f.max_age, 18, hi, 'agemax') + '</div></div>' +
+    '<div class="card"><div class="spread"><b>' + esc(t('distance')) + '</b><bdi class="tag" id="kmv"></bdi></div>' + r('km', f.max_distance_km, 5, 150, 'distance').replace('<input ', '<input class="one" ') + '</div>' +
+    '<button type="button" class="card rowbtn" id="vo" role="switch" aria-checked="' + on1 + '" style="border:1px solid var(--border)"><span class="grow"><b>' + esc(t('verifiedonly')) + '</b></span><span class="sw"></span></button>' +
+    '<button class="btn wide" id="ap">' + esc(t('apply')) + '</button>');
+  bindChoice('fs', s);
+  function paint() {
+    var a = Number($('#a1', s).value), b = Number($('#a2', s).value), lo = Math.min(a, b), up = Math.max(a, b), km = $('#km', s);
+    $('#agv', s).textContent = lo + ' – ' + up;
+    $('#fillbar', s).style.left = ((lo - 18) / (hi - 18) * 100) + '%';
+    $('#fillbar', s).style.right = (100 - (up - 18) / (hi - 18) * 100) + '%';
+    $('#kmv', s).textContent = km.value + ' ' + t('km') + (state.me.city ? ' • ' + state.me.city : '');
+    km.style.setProperty('--p', ((km.value - 5) / 145 * 100) + '%');
+  }
+  $$('input[type=range]', s).forEach(function (x) { x.addEventListener('input', paint); });
+  paint();
+  on('#vo', function (b) { b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); }, s);
+  on('#ap', async function () {
+    var a = Number($('#a1', s).value), b = Number($('#a2', s).value);
+    var nf = { interested_in: seekingList(chosen('fs')), min_age: Math.min(a, b), max_age: Math.max(a, b), max_distance_km: Number($('#km', s).value) };
+    state.verifiedOnly = $('#vo', s).getAttribute('aria-checked') === 'true';
+    if (await guard(function () { return api.saveFilters(nf); })) { Object.assign(state.me, nf); go('discover'); }
+  }, s);
+}
+
+function safetyButtons(p, after) {
+  return { html: '<div class="row" style="margin-top:14px;justify-content:center"><button class="chip" data-rep>' + esc(t('report')) + '</button><button class="chip" data-blk>' + esc(t('block')) + '</button></div><div data-repbox></div>',
+    bind: function (s) {
+      on('[data-blk]', async function () { if (await guard(function () { return api.block(p.id); })) { toast(t('blocked')); s.remove(); after(); } }, s);
+      on('[data-rep]', function () {
+        var box = $('[data-repbox]', s);
+        box.innerHTML = '<label>' + esc(t('reason')) + '</label><textarea rows="3" maxlength="500"></textarea><button class="btn wide">' + esc(t('report')) + '</button>';
+        on('button', async function () {
+          var v = $('textarea', box).value.trim();
+          if (v.length < 5) { lxShake($('textarea', box)); return; }
+          if (await guard(function () { return api.report(p.id, v); })) { box.innerHTML = ''; toast(t('reported')); }
+        }, box);
+      }, s);
+    } };
+}
+
+function openPerson(p) {
+  var safe = safetyButtons(p, function () { go('discover'); });
+  var s = sheet('<div class="spread"><h2>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? ' ✓' : '') + '</h2>' + closeBtn() + '</div><div class="muted">' + esc(p.city) + '</div>' +
+    '<div data-ph><div class="skel skimg" style="margin:12px 0"></div></div><p>' + esc(p.bio) + '</p><div class="row">' + (p.interests || []).map(function (i) { return '<span class="chip">' + esc(i) + '</span>'; }).join('') + '</div><div data-pr></div>' +
+    '<div class="row" style="margin-top:16px;flex-wrap:nowrap"><button class="btn ghost" data-a="pass" style="flex:1">' + esc(t('pass')) + '</button><button class="btn ghost" data-a="rose" style="flex:1">' + icon('flame') + esc(t('rose')) + '</button><button class="btn hot heart" data-a="like" style="flex:1;position:relative">' + icon('heart') + esc(t('like')) + '</button></div>' + safe.html);
+  safe.bind(s);
+  guard(async function () {
+    var d = await api.details(p.id);
+    $('[data-ph]', s).innerHTML = d.photos.map(function (x) { return '<img class="hero" loading="lazy" alt="" src="' + esc(x.url) + '">'; }).join('');
+    $('[data-pr]', s).innerHTML = d.prompts.map(function (x) { return '<div class="card"><div class="muted">' + esc(x.question) + '</div><h3>' + esc(x.answer) + '</h3></div>'; }).join('');
+  });
+  on('[data-a]', async function (b) {
+    var a = b.getAttribute('data-a');
+    b.disabled = true;
+    if (a === 'like') { lxHeartBurst(b); }
+    var r = await guard(function () { return a === 'pass' ? api.pass(p.id) : api.like(p.id, a); });
+    if (r === null && a === 'pass') { b.disabled = false; return; }
+    setTimeout(function () {
+      go('discover');
+      if (a !== 'pass' && typeof r === 'string') { showMatch(r, p); }
+    }, a === 'like' ? 450 : 0);
+  }, s);
+}
+
+function showMatch(id, p) {
+  var d = document.createElement('div');
+  d.className = 'match';
+  var about = (p.interests || [])[0];
+  d.innerHTML = '<h1>' + esc(t('match')) + '</h1><div>' + esc(t('both', { n: p.name })) + '</div><div class="pair"><img alt="" src="' + esc(state.me.thumb_url || 'icon.svg') + '"><img alt="" src="' + esc(p.thumb_url || 'icon.svg') + '"><i>' + icon('heart', 'fill') + '</i></div>' +
+    (about ? '<div class="bubble">' + esc(t('askabout', { x: about })) + '</div>' : '') +
+    '<div class="acts"><button class="btn hot wide" data-m>' + esc(t('sendmsg')) + '</button><button class="btn link wide" data-k>' + esc(t('keep')) + '</button></div>';
+  for (var i = 0; i < 26; i++) {
+    var c = document.createElement('i');
+    c.className = 'conf';
+    c.style.left = Math.random() * 100 + '%';
+    c.style.animationDelay = Math.random() * 1.2 + 's';
+    c.style.opacity = 0.35 + Math.random() * 0.5;
+    d.appendChild(c);
+  }
+  document.body.appendChild(d);
+  on('[data-m]', function () { go('chat', { id: id, person: p }); }, d);
+  on('[data-k]', function () { d.remove(); }, d);
+}
