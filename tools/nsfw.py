@@ -3,7 +3,7 @@
 Model: GantMan/nsfw_model (MIT), converted to ONNX by iola1999/nsfw-detect-onnx.
 Runs on GitHub Actions. The repository is public, so it prints counts only.
 """
-import hashlib, json, os, sys, urllib.error, urllib.request
+import hashlib, json, os, re, sys, urllib.error, urllib.request
 
 import cv2
 import numpy as np
@@ -66,7 +66,7 @@ def run(api, model, faces, seen, budget=400):
     done = {"checked": 0, "removed": 0, "errors": 0}
     keep = set()
     for p in list(all_photos(api)):
-        key = hashlib.sha256(("face1|%s|%s|%s" % (p["id"], p["url"], p["thumb_url"])).encode()).hexdigest()
+        key = hashlib.sha256(("face2|%s|%s|%s" % (p["id"], p["url"], p["thumb_url"])).encode()).hexdigest()
         if key in seen:
             keep.add(key)
             continue
@@ -74,14 +74,24 @@ def run(api, model, faces, seen, budget=400):
             continue
         try:
             paths = sorted({object_path(u) for u in (p["url"], p["thumb_url"]) if u})
-            files = [api.download(BUCKET, x) for x in paths]
-            bad = any(model.explicit(x) >= LIMIT for x in files)
-            if not bad:                    # paths are sorted; any one copy showing a face is enough
-                bad = not any(faces.find(x)[1] for x in files)
+            # only plain files in the owner's own folder are ever read or deleted
+            safe = re.compile(re.escape(p["user_id"]) + r"/[\w-]+\.webp")
+            own = [x for x in paths if safe.fullmatch(x)]
+            bad = own != paths
+            if not bad:
+                try:
+                    files = [api.download(BUCKET, x) for x in own]
+                    # every copy is shown somewhere in the app, so every one must pass
+                    bad = any(model.explicit(x) >= LIMIT or not faces.find(x)[1] for x in files)
+                except urllib.error.HTTPError as e:
+                    if e.code not in (400, 404):
+                        raise
+                    bad = True             # the row points at a picture that does not exist
             done["checked"] += 1
             if bad:
                 api.call("DELETE", "/rest/v1/photos?id=eq." + p["id"])
-                api.call("DELETE", "/storage/v1/object/" + BUCKET, {"prefixes": paths})
+                if own:
+                    api.call("DELETE", "/storage/v1/object/" + BUCKET, {"prefixes": own})
                 done["removed"] += 1
                 promote(api, p["user_id"])
             else:

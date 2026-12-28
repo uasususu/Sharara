@@ -55,7 +55,8 @@ VIEWS.setup = function () {
     '<label>' + esc(t('seeking')) + '</label>' + choice('sk', SEEK, m.interested_in ? seekingKey(m.interested_in) : null) +
     '<label for="bi">' + esc(t('bio')) + '</label><textarea id="bi" rows="3" maxlength="300">' + esc(m.bio) + '</textarea><small class="count" id="bic">' + String(m.bio || '').length + '/300</small>' +
     '<label>' + esc(t('pick5')) + '</label><div class="picks" id="it">' + INTERESTS.map(function (k) { return '<button type="button" class="chip itag' + (picked.indexOf(k) >= 0 ? ' on' : '') + '" data-k="' + k + '" aria-pressed="' + (picked.indexOf(k) >= 0) + '">' + interestIcon(k) + esc(interestName(k)) + '</button>'; }).join('') + '</div>' +
-    '<button class="btn wide" id="sv">' + esc(t('continue')) + '</button>');
+    '<button class="btn wide" id="sv">' + esc(t('continue')) + '</button>' + (state.me ? '' : '<button class="btn link wide" id="so">' + esc(t('logout')) + '</button>'));
+  on('#so', async function () { await guard(api.logout); state.user = null; go('auth'); });
   $('#bd').max = max.toISOString().slice(0, 10);
   $('#bd').min = (new Date().getFullYear() - 100) + '-01-01';
   bindChoice('gn'); bindChoice('sk');
@@ -109,7 +110,9 @@ function bindCards(root, rows) {
     var r = await guard(function () { return api.like(p.id, 'like'); });
     if (r === null) { seq = -1; el.style.display = ''; b.disabled = false; b.innerHTML = icon('heart'); return; }
     Object.keys(cache).forEach(function (k) { if (k.indexOf('feed:') === 0) { cache[k] = cache[k].filter(function (x) { return x.id !== p.id; }); } });
-    if (typeof r === 'string') { delete cache.matches; showMatch(r, p); } else if (seq === state.nav) { go('discover'); }
+    /* redraw first (only if nothing is left), or it would wipe the match screen */
+    if (seq === state.nav) { el.remove(); if (!$('.tile', root)) { go('discover'); } }
+    if (typeof r === 'string') { delete cache.matches; showMatch(r, p); }
   }, root);
 }
 function filters() {
@@ -243,8 +246,8 @@ function openPerson(p) {
     b.disabled = true;
     if (a === 'like') { lxHeartBurst(b); }
     var r = await guard(function () { return a === 'pass' ? api.pass(p.id) : api.like(p.id, a); });
-    if (r === null && a === 'pass') { b.disabled = false; return; }
-    if (r !== null) { forget(); }
+    if (r === null) { b.disabled = false; return; }
+    forget();
     setTimeout(function () {
       go('discover');
       if (a !== 'pass' && typeof r === 'string') { showMatch(r, p); }

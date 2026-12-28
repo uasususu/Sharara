@@ -75,7 +75,7 @@ var here = { name: 'auth', arg: undefined }, rewinding = false;
 function render(name, arg, way) {
   clearInterval(state.timer);
   state.nav++;
-  if (name === 'auth') { forget(); }
+  if (name === 'auth') { forget(); state.chip = 'foryou'; state.search = ''; state.verifiedOnly = false; }
   $$('.sheetbg,.match,.cam,.vscreen').forEach(function (x) { x.remove(); });
   window.scrollTo(0, 0);
   here = { name: name, arg: arg };

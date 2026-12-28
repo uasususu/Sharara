@@ -45,13 +45,13 @@ VIEWS.chat = function (m) {
     draw(list.concat(waiting));
   }
   function draw(list) {
-    var prev = '';
+    var prev = '', first = !$('#ms').firstChild, atEnd = window.innerHeight + window.scrollY >= document.body.scrollHeight - 140;
     $('#ms').innerHTML = !list.length ? emptyArt('wave', esc(t('sayhi', { n: p.name }))) : list.map(function (x, i) {
       var head = day(x.at), sep = head !== prev ? '<div class="day">' + esc(head) + '</div>' : '';
       prev = head;
       return sep + '<div class="bub' + (x.mine ? ' me' : '') + '"><div class="msg">' + esc(x.body) + '</div><div class="time">' + esc(new Date(x.at).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' })) + (x.mine && x.read && i === list.length - 1 ? ' • ' + esc(t('read')) : '') + '</div></div>';
     }).join('');
-    window.scrollTo(0, document.body.scrollHeight);
+    if (first || atEnd) { window.scrollTo(0, document.body.scrollHeight); }
   }
   if (cache[ck]) { draw(cache[ck]); }
   guard(load);
@@ -65,6 +65,7 @@ VIEWS.chat = function (m) {
     $('#tx').value = '';
     $('#tx').focus();
     draw((cache[ck] || []).concat(waiting));
+    window.scrollTo(0, document.body.scrollHeight);
     queue = queue.then(async function () {
       var sent = await guard(function () { return api.send(m.id, v); });
       var list = sent ? await api.messages(m.id).catch(function () { return null; }) : null;
@@ -302,7 +303,7 @@ VIEWS.settings = function () {
     var s = sheet('<div class="bigic">' + icon('trash') + '</div><h2 class="center">' + esc(t('delq')) + '</h2><p class="center muted">' + esc(t('deltext')) + '</p><button class="btn hot wide" id="yes">' + esc(t('delyes')) + '</button><button class="btn soft wide" data-close>' + esc(t('cancel')) + '</button>');
     on('#yes', async function (b) {
       b.disabled = true;
-      if (await guard(api.remove)) { await guard(api.logout); state.user = state.me = null; go('auth'); } else { b.disabled = false; }
+      if (await guard(api.remove)) { await disablePush().catch(function () {}); await guard(api.logout); state.user = state.me = null; go('auth'); } else { b.disabled = false; }
     }, s);
   });
 };
