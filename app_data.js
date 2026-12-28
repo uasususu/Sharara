@@ -73,7 +73,8 @@
     /* the database never tells anyone who liked them, only a blurred preview */
     async likes() {
       var rows = await q(sb.rpc('get_likes_preview')) || [];
-      return { count: rows.length, blurs: rows.map(function (r) { return r.blur_data; }) };
+      var total = await q(sb.rpc('get_likes_count'));
+      return { count: total, blurs: rows.map(function (r) { return r.blur_data; }) };
     },
     async matches() {
       var rows = await q(sb.from('matches').select('*').or('user_a.eq.' + me + ',user_b.eq.' + me).order('created_at', { ascending: false }));
@@ -88,6 +89,12 @@
       }
       return rows.reverse().map(function (m) { return { body: m.body, mine: m.sender_id === me, read: !!m.read_at, at: m.created_at }; });
     },
+    unmatch: function (match) { return q(sb.from('matches').delete().eq('id', match)); },
+    isAdmin: function () { return q(sb.rpc('is_admin')); },
+    adminReports: async function () { return await q(sb.rpc('admin_reports')) || []; },
+    adminResolve: function (id, suspend) { return q(sb.rpc('admin_resolve', { p_id: id, p_suspend: suspend })); },
+    adminSuspended: async function () { return await q(sb.rpc('admin_suspended')) || []; },
+    adminUnsuspend: function (id) { return q(sb.rpc('admin_unsuspend', { p_user: id })); },
     send: function (match, body) { return q(sb.from('messages').insert({ match_id: match, sender_id: me, body: body })); },
     block: function (id) { return q(sb.from('blocks').insert({ blocker_id: me, blocked_id: id })); },
     unblock: function (id) { return q(sb.from('blocks').delete().eq('blocker_id', me).eq('blocked_id', id)); },

@@ -81,8 +81,15 @@ VIEWS.chat = function (m) {
   on('#bk', function () { go('chats'); });
   on('#mo', function () {
     var safe = safetyButtons(p, function () { go('chats'); });
-    var s = sheet('<div class="spread"><h2>' + esc(p.name) + '</h2>' + closeBtn() + '</div>' + safe.html);
+    var s = sheet('<div class="spread"><h2>' + esc(p.name) + '</h2>' + closeBtn() + '</div><button type="button" class="btn ghost wide" id="um">' + esc(t('unmatch')) + '</button>' + safe.html);
     safe.bind(s);
+    /* a second tap confirms, because the messages are deleted for both */
+    var sure = false;
+    on('#um', async function (b) {
+      if (!sure) { sure = true; b.textContent = t('unmatchsure'); b.classList.add('hot'); b.classList.remove('ghost'); return; }
+      b.disabled = true;
+      if (await guard(function () { return api.unmatch(m.id); })) { forget(); s.remove(); go('chats'); toast(t('unmatched')); } else { b.disabled = false; }
+    }, s);
   });
 };
 
@@ -265,8 +272,14 @@ VIEWS.settings = function () {
     group('g_app', row('dk', icon('moon'), 'darkmode', sw, ' role="switch" aria-checked="' + (theme() === 'dark') + '"') +
       '<button type="button" class="rowbtn" id="nt" role="switch" aria-checked="' + notifyOn() + '">' + icon('bell') + '<span class="grow">' + esc(t('notifs')) + '</span>' + sw + '</button>') +
     group('g_safety', row('bl', icon('ban'), 'blockedlist') + row('sf', icon('shield'), 'safety') + (window.CONFIG.SUPPORT_EMAIL ? row('hp', icon('help'), 'help') : '')) +
-    '<button class="btn ghost wide" id="lo">' + esc(t('logout')) + '</button><button class="btn link wide" id="dl" style="color:#c2372b">' + esc(t('delete')) + '</button>', 'profile');
+    '<div id="adm"></div><button class="btn ghost wide" id="lo">' + esc(t('logout')) + '</button><button class="btn link wide" id="dl" style="color:#c2372b">' + esc(t('delete')) + '</button>', 'profile');
   on('#bk', function () { go('profile'); });
+  var here = state.nav;
+  api.isAdmin().then(function (yes) {
+    if (!yes || here !== state.nav) { return; }
+    $('#adm').innerHTML = group('g_admin', row('rp', icon('ban'), 'reports'));
+    on('#rp', openReports, $('#adm'));
+  }).catch(function () {});
   on('#dk', function (b) { var v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); setTheme(v ? 'dark' : 'light'); });
   on('#nt', function (b) {
     var v = b.getAttribute('aria-checked') !== 'true';
@@ -307,3 +320,24 @@ VIEWS.settings = function () {
     }, s);
   });
 };
+
+/* for the app's owner only; the database refuses everyone else */
+function openReports() {
+  guard(async function () {
+    var got = await Promise.all([api.adminReports(), api.adminSuspended()]), list = got[0], off = got[1];
+    $$('.sheetbg').forEach(function (x) { x.remove(); });
+    function who(x) { return '<div style="display:flex;gap:10px;align-items:center"><img class="av" alt="" src="' + esc(x.photo || 'icon.svg') + '"><b>' + esc(x.name) + '</b></div>'; }
+    var s = sheet('<div class="spread"><h2>' + esc(t('reports')) + '</h2>' + closeBtn() + '</div>' +
+      (list.length ? list.map(function (r) {
+        return '<div class="card">' + who(r) + '<p><bdi>' + esc(r.reason) + '</bdi></p><div class="muted">' + esc(ago(r.created_at)) + ' • ' + esc(t('reportedby', { n: r.times })) + '</div>' +
+          '<div class="row" style="margin-top:10px"><button class="chip" data-ok="' + esc(r.id) + '">' + esc(t('dismiss')) + '</button><button class="chip" data-ban="' + esc(r.id) + '">' + esc(t('suspend')) + '</button></div></div>';
+      }).join('') : empty('noreports')) +
+      (off.length ? '<h4>' + esc(t('suspendedlist')) + '</h4>' + off.map(function (x) { return '<div class="card spread">' + who(x) + '<button class="chip" data-un="' + esc(x.user_id) + '">' + esc(t('unsuspend')) + '</button></div>'; }).join('') : ''));
+    on('[data-ok]', async function (b) { if (await guard(function () { return api.adminResolve(Number(b.getAttribute('data-ok')), false); })) { openReports(); } }, s);
+    on('[data-ban]', async function (b) {
+      if (b.textContent !== t('suspendsure')) { b.textContent = t('suspendsure'); return; }
+      if (await guard(function () { return api.adminResolve(Number(b.getAttribute('data-ban')), true); })) { openReports(); }
+    }, s);
+    on('[data-un]', async function (b) { if (await guard(function () { return api.adminUnsuspend(b.getAttribute('data-un')); })) { openReports(); } }, s);
+  });
+}
