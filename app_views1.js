@@ -57,6 +57,7 @@ VIEWS.setup = function () {
     '<label>' + esc(t('pick5')) + '</label><div class="picks" id="it">' + INTERESTS.map(function (k) { return '<button type="button" class="chip itag' + (picked.indexOf(k) >= 0 ? ' on' : '') + '" data-k="' + k + '" aria-pressed="' + (picked.indexOf(k) >= 0) + '">' + interestIcon(k) + esc(interestName(k)) + '</button>'; }).join('') + '</div>' +
     '<button class="btn wide" id="sv">' + esc(t('continue')) + '</button>');
   $('#bd').max = max.toISOString().slice(0, 10);
+  $('#bd').min = (new Date().getFullYear() - 100) + '-01-01';
   bindChoice('gn'); bindChoice('sk');
   if (state.me) { $('#bd').disabled = true; }
   on('#bk', function () { go('profile'); });
@@ -79,6 +80,7 @@ VIEWS.setup = function () {
     if (!sk) { bad.push('#sk'); }
     if (bad.length) { lxShake(bad); toast(t('fill')); return; }
     if (ageFrom(d.birthdate) < 18) { lxShake('#bd'); toast(t('underage')); return; }
+    if (!state.me && !(ageFrom(d.birthdate) <= 100)) { lxShake('#bd'); toast(t('badyear')); return; }
     d.interested_in = seekingList(sk);
     b.disabled = true;
     var ok = await guard(async function () {
