@@ -53,7 +53,7 @@
       var pref = { gender: d.gender, interested_in: d.interested_in };
       await q(priv ? sb.from('profile_private').update(pref).eq('user_id', me) : sb.from('profile_private').insert(Object.assign({ user_id: me, birthdate: d.birthdate }, pref)));
     },
-    saveFilters: function (f) { return q(sb.from('profile_private').update({ interested_in: f.interested_in, min_age: f.min_age, max_age: f.max_age }).eq('user_id', me)); },
+    saveFilters: function (f) { return q(sb.from('profile_private').update({ interested_in: f.interested_in, min_age: f.min_age, max_age: f.max_age, max_distance_km: f.max_distance_km }).eq('user_id', me)); },
     async discover(filter, search) {
       var rows = await q(sb.rpc('get_discover_feed', { p_filter: filter, p_search: search || null, p_limit: 20 }));
       return rows || [];
@@ -61,7 +61,8 @@
     async person(id) {
       sb.rpc('record_view', { target: id }).then(function () {}, function () {});
       var p = await q(sb.from('profiles').select('*').eq('id', id).maybeSingle());
-      return { profile: p || {}, photos: await q(sb.from('photos').select('*').eq('user_id', id).order('position')) };
+      var prompts = await q(sb.from('prompts').select('*').eq('user_id', id).order('position'));
+      return { profile: p || {}, prompts: prompts, photos: await q(sb.from('photos').select('*').eq('user_id', id).order('position')) };
     },
     async photos() { return q(sb.from('photos').select('*').eq('user_id', me).order('position')); },
     async like(id, kind) {
@@ -80,7 +81,15 @@
       var rows = await q(sb.from('matches').select('*').or('user_a.eq.' + me + ',user_b.eq.' + me).order('created_at', { ascending: false }));
       var other = function (m) { return m.user_a === me ? m.user_b : m.user_a; };
       var p = await profilesById(rows.map(other));
-      return rows.filter(function (m) { return p[other(m)]; }).map(function (m) { return { id: m.id, person: p[other(m)] }; });
+      var last = {}, unread = {};
+      if (rows.length) {
+        (await q(sb.from('messages').select('match_id,sender_id,body,read_at,created_at').in('match_id', rows.map(function (m) { return m.id; })).order('created_at', { ascending: false }).limit(500))).forEach(function (x) {
+          if (!last[x.match_id] || x.created_at > last[x.match_id].at) { last[x.match_id] = { body: x.body, mine: x.sender_id === me, at: x.created_at }; }
+          if (x.sender_id !== me && !x.read_at) { unread[x.match_id] = true; }
+        });
+      }
+      var out = rows.filter(function (m) { return p[other(m)]; }).map(function (m) { return { id: m.id, person: p[other(m)], last: last[m.id] || null, unread: !!unread[m.id], at: last[m.id] ? last[m.id].at : m.created_at }; });
+      return out.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
     },
     async messages(match) {
       var rows = await q(sb.from('messages').select('*').eq('match_id', match).order('created_at', { ascending: false }).limit(300));
@@ -89,6 +98,14 @@
       }
       return rows.reverse().map(function (m) { return { body: m.body, mine: m.sender_id === me, read: !!m.read_at, at: m.created_at }; });
     },
+    prompts: async function () { return q(sb.from('prompts').select('*').eq('user_id', me).order('position')); },
+    savePrompt: function (old, position, question, answer) {
+      return old ? q(sb.from('prompts').update({ question: question, answer: answer }).eq('id', old)) : q(sb.from('prompts').insert({ user_id: me, position: position, question: question, answer: answer }));
+    },
+    removePrompt: function (id) { return q(sb.from('prompts').delete().eq('id', id)); },
+    setMainPhoto: function (id) { return q(sb.rpc('set_main_photo', { p_photo: id })); },
+    setLocation: function (lng, lat) { return q(sb.rpc('set_my_location', { lng: lng, lat: lat })); },
+    clearLocation: function () { return q(sb.rpc('clear_my_location')); },
     unmatch: function (match) { return q(sb.from('matches').delete().eq('id', match)); },
     isAdmin: function () { return q(sb.rpc('is_admin')); },
     adminReports: async function () { return await q(sb.rpc('admin_reports')) || []; },

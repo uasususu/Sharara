@@ -159,22 +159,32 @@ img,svg{-webkit-user-drag:none}img{pointer-events:none}
 .count{display:block;text-align:end;color:var(--muted);font-size:12px;margin-top:3px}
 .rowbtn small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
 .cam .camerr{max-width:280px;font-size:14px}.cam .camerr .btn{margin-top:10px}
+.chatrow{display:flex;gap:12px;align-items:center;cursor:pointer}
+.who2{flex:1;min-width:0;display:flex;flex-direction:column}
+.who2 span{font-size:13px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chatrow.unread .who2 span{opacity:1;font-weight:600}
+.meta{display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-size:11px;opacity:.9}
+.udot{width:10px;height:10px;border-radius:50%;background:var(--accent2)}
+.card.prompt{display:flex;flex-direction:column;gap:4px;width:100%;text-align:start;font:inherit;color:inherit;overflow-wrap:anywhere}
+.card.prompt small{opacity:.6}
+#locyes{white-space:nowrap}
+#locask{gap:10px}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
-<script src="config.js?v=17"></script>
-<script src="i18n_en.js?v=17"></script>
-<script src="i18n_ar.js?v=17"></script>
-<script src="app_icons.js?v=17"></script>
-<script src="app_motion.js?v=17"></script>
-<script src="app_art.js?v=17"></script>
-<script src="app_data.js?v=17"></script>
-<script src="app_face.js?v=17"></script>
-<script src="app_push.js?v=17"></script>
-<script src="app_core.js?v=17"></script>
-<script src="app_views1.js?v=17"></script>
-<script src="app_views2.js?v=17"></script>
+<script src="config.js?v=18"></script>
+<script src="i18n_en.js?v=18"></script>
+<script src="i18n_ar.js?v=18"></script>
+<script src="app_icons.js?v=18"></script>
+<script src="app_motion.js?v=18"></script>
+<script src="app_art.js?v=18"></script>
+<script src="app_data.js?v=18"></script>
+<script src="app_face.js?v=18"></script>
+<script src="app_push.js?v=18"></script>
+<script src="app_core.js?v=18"></script>
+<script src="app_views1.js?v=18"></script>
+<script src="app_views2.js?v=18"></script>
 </body>
 </html>

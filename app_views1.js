@@ -115,6 +115,7 @@ function bindCards(root, rows) {
     if (typeof r === 'string') { delete cache.matches; showMatch(r, p); }
   }, root);
 }
+function askedLocation() { try { return localStorage.getItem('loc:' + state.user.id) !== null; } catch (e) { return true; } }
 function filters() {
   var m = state.me;
   return { interested_in: m.interested_in, min_age: Math.max(18, m.min_age || 18), max_age: m.max_age || 50, max_distance_km: m.max_distance_km || 50 };
@@ -125,6 +126,7 @@ VIEWS.discover = function () {
     '<button class="plain" id="ac" aria-label="' + esc(t('activity')) + '">' + icon('heart') + '</button></div></div>' +
     '<div class="search">' + icon('search') + '<input id="q" type="search" placeholder="' + esc(t('search')) + '" value="' + esc(state.search) + '"></div>' +
     '<div class="chips">' + ['foryou', 'recent', 'picks'].map(function (c) { return '<button class="chip' + (state.chip === c ? ' on' : '') + '" data-c="' + c + '">' + esc(t(c)) + '</button>'; }).join('') + '</div>' +
+    (locationOn() || askedLocation() ? '' : '<div class="card spread" id="locask"><span class="grow">' + esc(t('locask')) + '</span><button class="chip" id="locyes">' + esc(t('turnon')) + '</button><button class="plain" id="locno" aria-label="close">' + icon('x', 'sm') + '</button></div>') +
     '<div id="list">' + skeletonHtml(2) + '</div>', 'discover');
   var seq = state.nav, rows = [], asked = 0, wait = null;
   var FEED = { foryou: 'for_you', recent: 'recent', picks: 'top_picks' };
@@ -152,6 +154,8 @@ VIEWS.discover = function () {
   $('#q').addEventListener('input', function () { state.search = this.value; clearTimeout(wait); wait = setTimeout(load, 350); });
   on('[data-c]', function (c) { state.chip = c.getAttribute('data-c'); $$('[data-c]').forEach(function (x) { x.classList.toggle('on', x === c); }); load(); });
   on('#fl', openFilters);
+  on('#locyes', async function () { setLocationFlag('0'); if (await locationStart()) { go('discover'); } });
+  on('#locno', function () { setLocationFlag('0'); $('#locask').remove(); });
   on('#ac', function () {
     guard(async function () {
       var list = await api.activity();
@@ -192,6 +196,7 @@ function openFilters() {
   var s = sheet('<div class="spread"><h2>' + esc(t('filters')) + '</h2>' + closeBtn() + '</div>' +
     '<div class="card"><label style="margin-top:0">' + esc(t('seeking')) + '</label>' + choice('fs', SEEK, seekingKey(f.interested_in)).replace('class="row"', 'class="seg"') + '</div>' +
     '<div class="card"><div class="spread"><b>' + esc(t('agerange')) + '</b><bdi class="tag" id="agv"></bdi></div><div class="dual"><span class="track"></span><span class="on" id="fillbar"></span>' + r('a1', f.min_age, 18, hi, 'agemin') + r('a2', f.max_age, 18, hi, 'agemax') + '</div></div>' +
+    (locationOn() ? '<div class="card"><div class="spread"><b>' + esc(t('distance')) + '</b><bdi class="tag" id="dsv"></bdi></div><input type="range" class="one" id="ds" aria-label="' + esc(t('distance')) + '" min="5" max="500" step="5" value="' + f.max_distance_km + '"></div>' : '') +
     '<button type="button" class="card rowbtn" id="vo" role="switch" aria-checked="' + on1 + '" style="border:1px solid var(--border)"><span class="grow"><b>' + esc(t('verifiedonly')) + '</b></span><span class="sw"></span></button>' +
     '<button class="btn wide" id="ap">' + esc(t('apply')) + '</button>');
   bindChoice('fs', s);
@@ -201,12 +206,14 @@ function openFilters() {
     $('#fillbar', s).style.left = ((lo - 18) / (hi - 18) * 100) + '%';
     $('#fillbar', s).style.right = (100 - (up - 18) / (hi - 18) * 100) + '%';
   }
-  $$('input[type=range]', s).forEach(function (x) { x.addEventListener('input', paint); });
+  $$('.dual input[type=range]', s).forEach(function (x) { x.addEventListener('input', paint); });
+  function far() { var x = $('#ds', s); $('#dsv', s).textContent = x.value + ' ' + t('km'); x.style.setProperty('--p', (x.value - 5) / 495 * 100 + '%'); }
+  if ($('#ds', s)) { $('#ds', s).addEventListener('input', far); far(); }
   paint();
   on('#vo', function (b) { b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); }, s);
   on('#ap', async function () {
     var a = Number($('#a1', s).value), b = Number($('#a2', s).value);
-    var nf = { interested_in: seekingList(chosen('fs')), min_age: Math.min(a, b), max_age: Math.max(a, b) };
+    var nf = { interested_in: seekingList(chosen('fs')), min_age: Math.min(a, b), max_age: Math.max(a, b), max_distance_km: $('#ds', s) ? Number($('#ds', s).value) : f.max_distance_km };
     state.verifiedOnly = $('#vo', s).getAttribute('aria-checked') === 'true';
     if (await guard(function () { return api.saveFilters(nf); })) { Object.assign(state.me, nf); forget(); go('discover'); }
   }, s);
@@ -231,7 +238,7 @@ function safetyButtons(p, after) {
 function openPerson(p) {
   var safe = safetyButtons(p, function () { go('discover'); });
   var s = sheet('<div class="spread"><h2>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? ' ✓' : '') + '</h2>' + closeBtn() + '</div><div class="muted">' + esc(cityName(p.city)) + '</div>' +
-    '<div data-ph><div class="skel skimg" style="margin:12px 0"></div></div><p data-bio></p><div class="row" data-int></div>' +
+    '<div data-ph><div class="skel skimg" style="margin:12px 0"></div></div><p data-bio></p><div class="row" data-int></div><div data-pr></div>' +
     '<div class="row" style="margin-top:16px;flex-wrap:nowrap"><button class="btn ghost" data-a="pass" style="flex:1">' + esc(t('pass')) + '</button><button class="btn hot heart" data-a="like" style="flex:1;position:relative">' + icon('heart') + esc(t('like')) + '</button></div>' + safe.html);
   safe.bind(s);
   guard(async function () {
@@ -240,6 +247,7 @@ function openPerson(p) {
     $('[data-ph]', s).innerHTML = d.photos.map(function (x) { return '<img class="hero" loading="lazy" alt="" src="' + esc(x.url) + '">'; }).join('') || art('hello');
     $('[data-bio]', s).textContent = d.profile.bio || '';
     $('[data-int]', s).innerHTML = interestTags(p.interests);
+    $('[data-pr]', s).innerHTML = (d.prompts || []).map(promptHtml).join('');
   });
   on('[data-a]', async function (b) {
     var a = b.getAttribute('data-a');

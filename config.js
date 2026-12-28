@@ -16,7 +16,7 @@ window.CONFIG = {
   PHOTO_BUCKET: 'profile-photos',
   VERIFY_BUCKET: 'verification-selfies', // private
   GENDERS: ['woman', 'man'],         // must match what your database accepts
-  TERMS_URL: '',                     // link to the client's terms page
-  PRIVACY_URL: '',                   // link to the client's privacy page
+  TERMS_URL: 'terms.html',                     // link to the client's terms page
+  PRIVACY_URL: 'privacy.html',                   // link to the client's privacy page
   SUPPORT_EMAIL: ''                  // your client's support email
 };

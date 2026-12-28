@@ -135,6 +135,19 @@ function sheet(html) {
 }
 function showOnline() { try { return localStorage.getItem('online') !== '0'; } catch (e) { return true; } }
 function isLive(p) { return !!p.last_active_at && Date.now() - new Date(p.last_active_at).getTime() < 600000; }
+/* location is only used once someone turns it on; the database keeps it rounded to about 1 km */
+function locationOn() { try { return localStorage.getItem('loc:' + state.user.id) === '1'; } catch (e) { return false; } }
+function setLocationFlag(v) { try { localStorage.setItem('loc:' + state.user.id, v); } catch (e) {} }
+function updateLocation() {
+  return new Promise(function (res, rej) {
+    if (!navigator.geolocation) { rej({ code: 0 }); return; }
+    navigator.geolocation.getCurrentPosition(function (p) { api.setLocation(p.coords.longitude, p.coords.latitude).then(res, rej); }, rej, { timeout: 10000, maximumAge: 600000 });
+  });
+}
+async function locationStart() {
+  try { await updateLocation(); setLocationFlag('1'); forget(); return true; }
+  catch (e) { toast(t(e && e.code === 1 ? 'locblocked' : 'locfail')); return false; }
+}
 function badge() { return '<i class="badge">' + icon('check') + '</i>'; }
 function closeBtn() { return '<button type="button" class="btn ghost round" data-close aria-label="close">' + icon('x') + '</button>'; }
 
@@ -180,6 +193,7 @@ async function boot() {
     if (showOnline()) { api.active(); }
     go('discover');
     startNotify();
+    if (locationOn()) { updateLocation().catch(function () {}); }
     /* load the other tabs early so they open instantly */
     ['likes', 'matches', 'photos'].forEach(function (k) { fresh(k, api[k], function () {}).catch(function () {}); });
   } catch (e) { console.error(e); if (state.user) { bootFail(e); } else { go('auth'); toast(t('error') + ' (' + e.message + ')'); } }

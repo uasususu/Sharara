@@ -18,13 +18,16 @@ VIEWS.likes = function () {
 VIEWS.chats = function () {
   page('<h1>' + esc(t('chats')) + '</h1><div id="list">' + ('matches' in cache ? '' : skeletonHtml(1)) + '</div>', 'chats');
   var seq = state.nav;
-  guard(function () { return fresh('matches', api.matches, function (list) {
+  function load() { return fresh('matches', api.matches, function (list) {
     if (seq !== state.nav) { return; }
     $('#list').innerHTML = list.length ? list.map(function (m, i) {
-      return '<div class="card" data-i="' + i + '" style="display:flex;gap:12px;align-items:center;cursor:pointer"><img class="av" alt="" src="' + esc(m.person.thumb_url || 'icon.svg') + '"><b>' + esc(m.person.name) + ', ' + esc(m.person.age) + '</b></div>';
+      var line = m.last ? (m.last.mine ? t('you') + ': ' : '') + m.last.body : t('saynew');
+      return '<div class="card chatrow' + (m.unread ? ' unread' : '') + '" data-i="' + i + '"><img class="av" alt="" src="' + esc(m.person.thumb_url || 'icon.svg') + '"><div class="who2"><b>' + esc(m.person.name) + ', ' + esc(m.person.age) + '</b><span><bdi>' + esc(line) + '</bdi></span></div><div class="meta">' + (m.last ? '<small>' + esc(ago(m.last.at)) + '</small>' : '') + (m.unread ? '<i class="udot" aria-label="' + esc(t('unreadL')) + '"></i>' : '') + '</div></div>';
     }).join('') : empty('nochats');
-    on('[data-i]', function (el) { go('chat', list[Number(el.getAttribute('data-i'))]); });
-  }); });
+    on('[data-i]', function (el) { var m = list[Number(el.getAttribute('data-i'))]; m.unread = false; go('chat', m); });
+  }); }
+  guard(load);
+  state.timer = setInterval(function () { if (!document.hidden) { load().catch(function () {}); } }, 8000);
 };
 
 VIEWS.chat = function (m) {
@@ -219,7 +222,12 @@ function removeSheet(list, id) {
   var photo = list.filter(function (x) { return String(x.id) === id; })[0];
   var s = sheet('<div class="spread"><h2>' + esc(t('removeq')) + '</h2>' + closeBtn() + '</div><img class="rmpic" alt="" src="' + esc(photo.url) + '">' +
     (photo.position === 0 && state.me.is_verified ? '<p class="muted center">' + esc(t('rmverified')) + '</p>' : '') +
+    (photo.position !== 0 ? (state.me.is_verified ? '<p class="muted center">' + esc(t('mainverified')) + '</p>' : '') + '<button type="button" class="btn wide" id="mk">' + esc(t('makemain')) + '</button>' : '') +
     '<button type="button" class="btn hot wide" id="yes">' + esc(t('removephoto')) + '</button><button type="button" class="btn link wide" data-close>' + esc(t('cancel')) + '</button>');
+  on('#mk', async function (b) {
+    b.disabled = true;
+    if (await guard(function () { return api.setMainPhoto(photo.id); })) { s.remove(); forget(); state.me = await api.me(); go('profile'); toast(t('saved')); } else { b.disabled = false; }
+  }, s);
   on('#yes', function (b) {
     b.disabled = true;
     guard(async function () {
@@ -245,7 +253,7 @@ VIEWS.profile = function () {
   function fieldRow(k, html) { return '<div class="field"><small>' + esc(t(k)) + '</small>' + html + '</div>'; }
   page('<div class="spread"><h1>' + esc(t('profile')) + '</h1><button class="plain" id="st" style="margin-bottom:10px" aria-label="' + esc(t('settings')) + '">' + icon('gear') + '</button></div>' +
     (m.thumb_url ? '' : '<p class="muted">' + esc(t('needphoto2')) + '</p>') + '<div class="grid pgrid" id="ph"></div><button class="btn wide verifybtn" id="vf">' + icon('camera') + '<span>' + esc(m.is_verified ? t('verified') : t('verify')) + (m.is_verified ? '' : '<small>' + esc(t('getbadge')) + '</small>') + '</span></button>' +
-    '<div class="card" id="ed" style="cursor:pointer;padding:2px 14px">' + fieldRow('nameL', '<bdi>' + esc(m.name) + ', ' + esc(ageFrom(m.birthdate)) + '</bdi>') + fieldRow('bio', esc(m.bio)) + ((m.interests || []).length ? fieldRow('myinterests', '<div class="picks">' + interestTags(m.interests) + '</div>') : '') + '</div>', 'profile');
+    '<div class="card" id="ed" style="cursor:pointer;padding:2px 14px">' + fieldRow('nameL', '<bdi>' + esc(m.name) + ', ' + esc(ageFrom(m.birthdate)) + '</bdi>') + fieldRow('bio', esc(m.bio)) + ((m.interests || []).length ? fieldRow('myinterests', '<div class="picks">' + interestTags(m.interests) + '</div>') : '') + '</div><h4>' + esc(t('promptsL')) + '</h4><div id="prs"></div>', 'profile');
   var seq = state.nav;
   function photos() { return fresh('photos', api.photos, function (list) {
     if (seq !== state.nav) { return; }
@@ -255,6 +263,14 @@ VIEWS.profile = function () {
     on('#ad', function () { pickFile(false, async function (b) { var used = list.map(function (x) { return x.position; }); if (!(await hasFace(b))) { toast(t('noface')); return; } await api.addPhoto(b, [0, 1, 2, 3].filter(function (n) { return used.indexOf(n) < 0; })[0]); state.me = await api.me(); await photos(); }); });
   }); }
   guard(photos);
+  function prompts() { return fresh('prompts', api.prompts, function (list) {
+    if (seq !== state.nav) { return; }
+    $('#prs').innerHTML = list.map(function (x, i) { return '<button type="button" class="card prompt" data-pi="' + i + '"><small>' + esc(promptName(x.question)) + '</small><bdi>' + esc(x.answer) + '</bdi></button>'; }).join('') +
+      (list.length < 3 ? '<button type="button" class="btn ghost wide" id="pa">' + icon('plus', 'sm') + ' ' + esc(t('addprompt')) + '</button>' : '');
+    on('[data-pi]', function (el) { promptSheet(list, list[Number(el.getAttribute('data-pi'))]); }, $('#prs'));
+    on('#pa', function () { promptSheet(list, null); }, $('#prs'));
+  }); }
+  guard(prompts);
   guard(async function () { await checkVerify(false); });
   on('#ed', function () { go('setup'); });
   on('#vf', function () { if (!m.is_verified) { openVerify(); } });
@@ -268,7 +284,8 @@ VIEWS.settings = function () {
   page('<div class="head"><button class="btn white round" id="bk" aria-label="back">' + icon('back') + '</button><h1>' + esc(t('settings')) + '</h1></div>' +
     group('g_account', row('emrow', icon('mail'), 'emailL', '<bdi class="side">' + esc(u.email) + '</bdi>') +
       row('pv', icon('shield'), 'photover', state.me.is_verified ? '<span class="pill">' + badge() + esc(t('verified')) + '</span>' : undefined) + row('ln', icon('globe'), 'language')) +
-    group('g_privacy2', row('on', icon('eye'), 'online', sw, ' role="switch" aria-checked="' + showOnline() + '"')) +
+    group('g_privacy2', row('on', icon('eye'), 'online', sw, ' role="switch" aria-checked="' + showOnline() + '"') +
+      row('lc', icon('globe'), 'uselocation', sw, ' role="switch" aria-checked="' + locationOn() + '"')) +
     group('g_app', row('dk', icon('moon'), 'darkmode', sw, ' role="switch" aria-checked="' + (theme() === 'dark') + '"') +
       '<button type="button" class="rowbtn" id="nt" role="switch" aria-checked="' + notifyOn() + '">' + icon('bell') + '<span class="grow">' + esc(t('notifs')) + '</span>' + sw + '</button>') +
     group('g_safety', row('bl', icon('ban'), 'blockedlist') + row('sf', icon('shield'), 'safety') + (window.CONFIG.SUPPORT_EMAIL ? row('hp', icon('help'), 'help') : '')) +
@@ -299,6 +316,12 @@ VIEWS.settings = function () {
     b.setAttribute('aria-checked', v);
     try { localStorage.setItem('online', v ? '1' : '0'); } catch (e) {}
     if (v) { api.active(); }
+  });
+  on('#lc', async function (b) {
+    var v = b.getAttribute('aria-checked') !== 'true';
+    b.setAttribute('aria-checked', v);
+    if (v) { if (!(await locationStart())) { b.setAttribute('aria-checked', false); } return; }
+    if (await guard(api.clearLocation)) { setLocationFlag('0'); forget(); } else { b.setAttribute('aria-checked', true); }
   });
   on('#hp', function () { location.href = 'mailto:' + window.CONFIG.SUPPORT_EMAIL; });
   on('#sf', function () { sheet('<div class="spread"><h2>' + esc(t('safety')) + '</h2>' + closeBtn() + '</div><p>' + esc(t('safetytext')) + '</p>'); });
@@ -340,4 +363,28 @@ function openReports() {
     }, s);
     on('[data-un]', async function (b) { if (await guard(function () { return api.adminUnsuspend(b.getAttribute('data-un')); })) { openReports(); } }, s);
   });
+}
+
+/* the database stores the English question; it is shown in the person's language */
+var PROMPTS = ['pq1', 'pq2', 'pq3', 'pq4', 'pq5', 'pq6'];
+function promptName(q) { var k = PROMPTS.filter(function (x) { return window.I18N.en[x] === q; })[0]; return k ? t(k) : q; }
+function promptHtml(x) { return '<div class="card prompt"><small>' + esc(promptName(x.question)) + '</small><bdi>' + esc(x.answer) + '</bdi></div>'; }
+function promptSheet(list, old) {
+  var used = list.filter(function (x) { return x !== old; }), taken = used.map(function (x) { return x.question; });
+  var free = PROMPTS.map(function (k) { return window.I18N.en[k]; }).filter(function (q) { return taken.indexOf(q) < 0; });
+  var picked = old ? old.question : free[0];
+  var s = sheet('<div class="spread"><h2>' + esc(t('promptsL')) + '</h2>' + closeBtn() + '</div><div class="row" style="flex-wrap:wrap">' +
+    free.map(function (q) { return '<button type="button" class="chip' + (q === picked ? ' on' : '') + '" data-q="' + esc(q) + '">' + esc(promptName(q)) + '</button>'; }).join('') +
+    '</div><textarea id="pan" rows="3" maxlength="250" placeholder="' + esc(t('youranswer')) + '">' + esc(old ? old.answer : '') + '</textarea><button class="btn wide" id="psv">' + esc(t('savebtn')) + '</button>' +
+    (old ? '<button type="button" class="btn link wide" id="prm">' + esc(t('removeprompt')) + '</button>' : ''));
+  on('[data-q]', function (c) { picked = c.getAttribute('data-q'); $$('[data-q]', s).forEach(function (x) { x.classList.toggle('on', x === c); }); }, s);
+  function after() { s.remove(); delete cache.prompts; go('profile'); }
+  on('#psv', async function (b) {
+    var a = $('#pan', s).value.trim();
+    if (!a) { lxShake($('#pan', s)); return; }
+    var slot = [0, 1, 2].filter(function (n) { return !used.some(function (x) { return x.position === n; }); })[0];
+    b.disabled = true;
+    if (await guard(function () { return api.savePrompt(old && old.id, slot, picked, a); })) { after(); } else { b.disabled = false; }
+  }, s);
+  on('#prm', async function () { if (await guard(function () { return api.removePrompt(old.id); })) { after(); } }, s);
 }
