@@ -372,19 +372,22 @@ function promptHtml(x) { return '<div class="card prompt"><small>' + esc(promptN
 function promptSheet(list, old) {
   var used = list.filter(function (x) { return x !== old; }), taken = used.map(function (x) { return x.question; });
   var free = PROMPTS.map(function (k) { return window.I18N.en[k]; }).filter(function (q) { return taken.indexOf(q) < 0; });
-  var picked = old ? old.question : free[0];
+  var own = !!old && free.indexOf(old.question) < 0;
+  var picked = old ? (own ? '' : old.question) : free[0];
   var s = sheet('<div class="spread"><h2>' + esc(t('promptsL')) + '</h2>' + closeBtn() + '</div><div class="row" style="flex-wrap:wrap">' +
     free.map(function (q) { return '<button type="button" class="chip' + (q === picked ? ' on' : '') + '" data-q="' + esc(q) + '">' + esc(promptName(q)) + '</button>'; }).join('') +
-    '</div><textarea id="pan" rows="3" maxlength="250" placeholder="' + esc(t('youranswer')) + '">' + esc(old ? old.answer : '') + '</textarea><button class="btn wide" id="psv">' + esc(t('savebtn')) + '</button>' +
+    '<button type="button" class="chip' + (own ? ' on' : '') + '" data-q="">' + esc(t('ownq')) + '</button>' +
+    '</div><input type="text" id="pq" maxlength="120" placeholder="' + esc(t('yourquestion')) + '" value="' + esc(own ? old.question : '') + '"' + (own ? '' : ' hidden') + '><textarea id="pan" rows="3" maxlength="250" placeholder="' + esc(t('youranswer')) + '">' + esc(old ? old.answer : '') + '</textarea><button class="btn wide" id="psv">' + esc(t('savebtn')) + '</button>' +
     (old ? '<button type="button" class="btn link wide" id="prm">' + esc(t('removeprompt')) + '</button>' : ''));
-  on('[data-q]', function (c) { picked = c.getAttribute('data-q'); $$('[data-q]', s).forEach(function (x) { x.classList.toggle('on', x === c); }); }, s);
+  on('[data-q]', function (c) { picked = c.getAttribute('data-q'); $$('[data-q]', s).forEach(function (x) { x.classList.toggle('on', x === c); }); $('#pq', s).hidden = !!picked; if (!picked) { $('#pq', s).focus(); } }, s);
   function after() { s.remove(); delete cache.prompts; go('profile'); }
   on('#psv', async function (b) {
-    var a = $('#pan', s).value.trim();
+    var a = $('#pan', s).value.trim(), question = picked || $('#pq', s).value.trim();
+    if (!question) { lxShake($('#pq', s)); return; }
     if (!a) { lxShake($('#pan', s)); return; }
     var slot = [0, 1, 2].filter(function (n) { return !used.some(function (x) { return x.position === n; }); })[0];
     b.disabled = true;
-    if (await guard(function () { return api.savePrompt(old && old.id, slot, picked, a); })) { after(); } else { b.disabled = false; }
+    if (await guard(function () { return api.savePrompt(old && old.id, slot, question, a); })) { after(); } else { b.disabled = false; }
   }, s);
   on('#prm', async function () { if (await guard(function () { return api.removePrompt(old.id); })) { after(); } }, s);
 }

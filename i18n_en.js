@@ -197,6 +197,8 @@ window.I18N.en={
   "uselocation": "Use my location",
   "locblocked": "Location is blocked. Allow it in your browser's settings.",
   "locfail": "Couldn't get your location.",
+  "ownq": "Write my own",
+  "yourquestion": "Your question",
   "noface": "Every photo needs to show your face.",
  "removephoto": "Remove photo",
  "removeq": "Remove this photo?",
