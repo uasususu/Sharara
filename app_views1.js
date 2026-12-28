@@ -219,17 +219,23 @@ function openFilters() {
   }, s);
 }
 
+var REPORT_KINDS = ['fake', 'harassment', 'scam', 'nude', 'underage', 'other'];
 function safetyButtons(p, after) {
   return { html: '<div class="row" style="margin-top:14px;justify-content:center"><button class="chip" data-rep>' + esc(t('report')) + '</button><button class="chip" data-blk>' + esc(t('block')) + '</button></div><div data-repbox></div>',
     bind: function (s) {
       on('[data-blk]', async function () { if (await guard(function () { return api.block(p.id); })) { forget(); toast(t('blocked')); s.remove(); after(); } }, s);
       on('[data-rep]', function () {
         var box = $('[data-repbox]', s);
-        box.innerHTML = '<label>' + esc(t('reason')) + '</label><textarea rows="3" maxlength="500"></textarea><button class="btn wide">' + esc(t('report')) + '</button>';
-        on('button', async function () {
+        var kind = '';
+        box.innerHTML = '<label>' + esc(t('reason')) + '</label><div class="row" style="flex-wrap:wrap">' +
+          REPORT_KINDS.map(function (k) { return '<button type="button" class="chip" data-k="' + k + '">' + esc(t('rk_' + k)) + '</button>'; }).join('') +
+          '</div><textarea rows="3" maxlength="500" placeholder="' + esc(t('moredetail')) + '"></textarea><button type="button" class="btn wide" data-send>' + esc(t('report')) + '</button>';
+        on('[data-k]', function (c) { kind = c.getAttribute('data-k'); $$('[data-k]', box).forEach(function (x) { x.classList.toggle('on', x === c); }); }, box);
+        on('[data-send]', async function () {
           var v = $('textarea', box).value.trim();
-          if (v.length < 5) { lxShake($('textarea', box)); return; }
-          if (await guard(function () { return api.report(p.id, v); })) { box.innerHTML = ''; toast(t('reported')); }
+          if (!kind) { lxShake($('.row', box)); return; }
+          if (kind === 'other' && v.length < 5) { lxShake($('textarea', box)); return; }
+          if (await guard(function () { return api.report(p.id, v || window.I18N.en['rk_' + kind], kind); })) { box.innerHTML = ''; toast(t('reported')); }
         }, box);
       }, s);
     } };

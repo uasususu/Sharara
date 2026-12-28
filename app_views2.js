@@ -155,7 +155,7 @@ async function getRequest() {
   return req;
 }
 function showCamera() {
-  var req = null;
+  var req = null, first = null;
   var d = document.createElement('div');
   d.className = 'cam';
   d.innerHTML = '<div><span class="lab">' + esc(t('photover')) + '</span><br><br><span class="lab" id="pose">…</span></div><div class="oval"><video autoplay playsinline muted></video></div><div>' + esc(t('frame')) + '</div><div class="camerr" hidden></div>' +
@@ -171,7 +171,7 @@ function showCamera() {
     if (!asking) {
       asking = getRequest().then(function (r) {
         req = r;
-        $('#pose', d).textContent = POSES[r.pose] ? t(POSES[r.pose]) : r.pose;
+        step();
       }).catch(function (e) {
         close();
         toast(/tomorrow/.test((e && e.message) || '') ? t('vlimit') : t('error') + ' (' + e.message + ')');
@@ -200,8 +200,14 @@ function showCamera() {
       ready();
     }).catch(function (e) { clearTimeout(slow); noCamera(e); });
   } else { noCamera(); }
-  async function done(blob) {
-    await api.sendSelfie(req.selfie_path, blob);
+  function step() {
+    $('#pose', d).textContent = first ? (POSES[req.pose] ? t(POSES[req.pose]) : req.pose) : t('pose_straight');
+  }
+  async function done(shot) {
+    if (!first) { first = shot; step(); toast(t('nowturn')); return; }
+    var both = await shrink(await joinShots(first, shot), SELFIE_LIMIT);
+    try { await api.sendSelfie(req.selfie_path, both); }
+    catch (e) { first = null; step(); throw e; }
     vset('vtry', null);
     vset('vreq', req.request_id); vset('vseen', null); vset('vno', null);
     close(); waitingScreen();
@@ -213,7 +219,7 @@ function showCamera() {
     var c = document.createElement('canvas');
     c.width = v.videoWidth; c.height = v.videoHeight;
     c.getContext('2d').drawImage(v, 0, 0);
-    c.toBlob(function (b) { if (b) { guard(async function () { await done(await shrink(b, SELFIE_LIMIT)); }); } }, 'image/webp', 0.8);
+    c.toBlob(function (b) { if (b) { guard(async function () { await done(b); }); } }, 'image/webp', 0.9);
   }, d);
 }
 
@@ -354,7 +360,7 @@ function openReports() {
     function who(x) { return '<div style="display:flex;gap:10px;align-items:center"><img class="av" alt="" src="' + esc(x.photo || 'icon.svg') + '"><b>' + esc(x.name) + '</b></div>'; }
     var s = sheet('<div class="spread"><h2>' + esc(t('reports')) + '</h2>' + closeBtn() + '</div>' +
       (list.length ? list.map(function (r) {
-        return '<div class="card">' + who(r) + '<p><bdi>' + esc(r.reason) + '</bdi></p><div class="muted">' + esc(ago(r.created_at)) + ' • ' + esc(t('reportedby', { n: r.times })) + '</div>' +
+        return '<div class="card">' + who(r) + '<p><b>' + esc(t('rk_' + r.kind)) + '</b>' + (r.hidden ? ' • ' + esc(t('hiddennow')) : '') + '<br><bdi>' + esc(r.reason) + '</bdi></p><div class="muted">' + esc(ago(r.created_at)) + ' • ' + esc(t('reportedby', { n: r.times })) + '</div>' +
           '<div class="row" style="margin-top:10px"><button class="chip" data-ok="' + esc(r.id) + '">' + esc(t('dismiss')) + '</button><button class="chip" data-ban="' + esc(r.id) + '">' + esc(t('suspend')) + '</button></div></div>';
       }).join('') : empty('noreports')) +
       (off.length ? '<h4>' + esc(t('suspendedlist')) + '</h4>' + off.map(function (x) { return '<div class="card spread">' + who(x) + '<button class="chip" data-un="' + esc(x.user_id) + '">' + esc(t('unsuspend')) + '</button></div>'; }).join('') : ''));

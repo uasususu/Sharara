@@ -117,7 +117,10 @@
     unblock: function (id) { return q(sb.from('blocks').delete().eq('blocker_id', me).eq('blocked_id', id)); },
     /* blocked profiles are hidden by the database, so only the date can be shown */
     async blocked() { return q(sb.from('blocks').select('blocked_id,created_at').eq('blocker_id', me)); },
-    report: function (id, reason) { return q(sb.from('reports').insert({ reporter_id: me, reported_id: id, reason: reason })); },
+    report: async function (id, reason, kind) {
+      try { return await q(sb.from('reports').insert({ reporter_id: me, reported_id: id, reason: reason, kind: kind })); }
+      catch (e) { throw /report limit/.test((e && e.message) || '') ? new Error(t('reportlimit')) : e; }
+    },
     async activity() { return q(sb.from('notifications').select('type,created_at,read_at').eq('user_id', me).order('created_at', { ascending: false }).limit(30)); },
     seenActivity: function () { return q(sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', me).is('read_at', null)); },
     async addPhoto(blob, position) {

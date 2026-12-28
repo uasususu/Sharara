@@ -168,6 +168,17 @@ async function shrink(file, limit) {
   throw new Error('image too large');
 }
 var PHOTO_LIMIT = 100000, SELFIE_LIMIT = 60000;
+/* two square shots side by side, looking straight and then turned */
+async function joinShots(a, b) {
+  var c = document.createElement('canvas');
+  c.width = 960; c.height = 480;
+  var both = [a, b];
+  for (var i = 0; i < 2; i++) {
+    var bmp = await createImageBitmap(both[i], { imageOrientation: 'from-image' }), side = Math.min(bmp.width, bmp.height);
+    c.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, i * 480, 0, 480, 480);
+  }
+  return new Promise(function (res, rej) { c.toBlob(function (x) { if (x) { res(x); } else { rej(new Error(t('error'))); } }, 'image/webp', 0.85); });
+}
 function pickFile(capture, done, limit) {
   var i = document.createElement('input');
   i.type = 'file'; i.accept = 'image/*';

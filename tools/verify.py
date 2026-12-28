@@ -14,6 +14,7 @@ ZOO = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/"
 DETECTOR = ("face_detection_yunet/face_detection_yunet_2023mar.onnx", "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4")
 MATCHER = ("face_recognition_sface/face_recognition_sface_2021dec.onnx", "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79")
 
+SAME_PERSON = 0.25  # the turned shot against the straight one; turned faces score lower
 SAME = 0.40        # a little stricter than the 0.363 OpenCV publishes
 DIFFERENT = 0.25   # below this it is clearly someone else; in between a person decides
 TURN = 0.18        # how far the nose moves off centre, as a share of the eye distance
@@ -36,11 +37,12 @@ class Faces:
         self.det = cv2.FaceDetectorYN.create(model(DETECTOR, folder), "", (320, 320), 0.85)
         self.rec = cv2.FaceRecognizerSF.create(model(MATCHER, folder), "")
 
-    def find(self, data):
+    def find(self, data, sure=0.85):
         img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         if img is None:
             return None, []
         self.det.setInputSize((img.shape[1], img.shape[0]))
+        self.det.setScoreThreshold(sure)
         found = self.det.detect(img)[1]
         faces = [] if found is None else list(found)
         # ignore tiny faces in the background
@@ -63,9 +65,40 @@ def turn(face):
     return 0.0 if gap < 1 else float((nose[0] - (eye_a[0] + eye_b[0]) / 2) / gap)
 
 
+def shots(selfie):
+    """The app sends two square shots side by side: looking straight, then turned."""
+    img = cv2.imdecode(np.frombuffer(selfie, np.uint8), cv2.IMREAD_COLOR)
+    if img is None or abs(img.shape[1] / img.shape[0] - 2) > 0.02:
+        return None
+    half = img.shape[1] // 2
+    return [cv2.imencode(".png", part)[1].tobytes() for part in (img[:, :half], img[:, half:])]
+
+
+def decide_two(faces, straight, turned, photo, pose):
+    """The straight shot is matched with the photo; the turned one only has to show the turn."""
+    s_img, s_faces = faces.find(straight)
+    t_img, t_faces = faces.find(turned, sure=0.6)   # a turned face is harder to detect
+    p_img, p_faces = faces.find(photo)
+    if len(s_faces) != 1 or len(t_faces) != 1:
+        return "rejected"
+    if len(p_faces) != 1:
+        return "rejected" if not p_faces else None
+    front = faces.feature(s_img, s_faces[0])
+    score = faces.score(front, faces.feature(p_img, p_faces[0]))
+    if score < DIFFERENT or faces.score(front, faces.feature(t_img, t_faces[0])) < SAME_PERSON:
+        return "rejected"
+    # these come straight from the camera, so no clear turn means try again
+    if pose not in POSES or turn(t_faces[0]) * POSES[pose] < TURN:
+        return "rejected"
+    return "approved" if score >= SAME else None
+
+
 def decide(faces, selfie, photo, pose):
     """'approved', 'rejected' or None (leave it for a person to look at)."""
-    s_img, s_faces = faces.find(selfie)
+    two = shots(selfie)
+    if two:
+        return decide_two(faces, two[0], two[1], photo, pose)
+    s_img, s_faces = faces.find(selfie)          # a single picture, from an older app
     p_img, p_faces = faces.find(photo)
     if len(s_faces) != 1:
         return "rejected"
