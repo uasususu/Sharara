@@ -288,7 +288,7 @@ VIEWS.settings = function () {
       row('lc', icon('globe'), 'uselocation', sw, ' role="switch" aria-checked="' + locationOn() + '"')) +
     group('g_app', row('dk', icon('moon'), 'darkmode', sw, ' role="switch" aria-checked="' + (theme() === 'dark') + '"') +
       '<button type="button" class="rowbtn" id="nt" role="switch" aria-checked="' + notifyOn() + '">' + icon('bell') + '<span class="grow">' + esc(t('notifs')) + '</span>' + sw + '</button>') +
-    group('g_safety', row('bl', icon('ban'), 'blockedlist') + row('sf', icon('shield'), 'safety') + (window.CONFIG.SUPPORT_EMAIL ? row('hp', icon('help'), 'help') : '')) +
+    group('g_safety', row('bl', icon('ban'), 'blockedlist') + row('sf', icon('shield'), 'safety') + (window.CONFIG.TERMS_URL ? row('tm', icon('help'), 'terms') : '') + (window.CONFIG.PRIVACY_URL ? row('pp', icon('shield'), 'privacy') : '') + (window.CONFIG.SUPPORT_EMAIL ? row('hp', icon('help'), 'help') : '')) +
     '<div id="adm"></div><button class="btn ghost wide" id="lo">' + esc(t('logout')) + '</button><button class="btn link wide" id="dl" style="color:#c2372b">' + esc(t('delete')) + '</button>', 'profile');
   on('#bk', function () { go('profile'); });
   var here = state.nav;
@@ -323,6 +323,8 @@ VIEWS.settings = function () {
     if (v) { if (!(await locationStart())) { b.setAttribute('aria-checked', false); } return; }
     if (await guard(api.clearLocation)) { setLocationFlag('0'); forget(); } else { b.setAttribute('aria-checked', true); }
   });
+  on('#tm', function () { location.href = window.CONFIG.TERMS_URL; });
+  on('#pp', function () { location.href = window.CONFIG.PRIVACY_URL; });
   on('#hp', function () { location.href = 'mailto:' + window.CONFIG.SUPPORT_EMAIL; });
   on('#sf', function () { sheet('<div class="spread"><h2>' + esc(t('safety')) + '</h2>' + closeBtn() + '</div><p>' + esc(t('safetytext')) + '</p>'); });
   on('#bl', function () {
