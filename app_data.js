@@ -31,7 +31,8 @@
     c.getContext('2d').drawImage(bmp, (c.width - bmp.width * k) / 2, (c.height - bmp.height * k) / 2, bmp.width * k, bmp.height * k);
     return c.toDataURL('image/webp', 0.5);
   }
-  function put(bucket, path, blob) { return q(sb.storage.from(bucket).upload(path, blob, { contentType: 'image/webp' })); }
+  /* profile photos get a new name on every upload, so phones can keep them for a year */
+  function put(bucket, path, blob) { return q(sb.storage.from(bucket).upload(path, blob, { contentType: 'image/webp', cacheControl: bucket === C.PHOTO_BUCKET ? '31536000' : '3600' })); }
 
   window.ageFrom = ageFrom;
   window.api = {
