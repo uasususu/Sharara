@@ -4,6 +4,7 @@ Model: GantMan/nsfw_model (MIT), converted to ONNX by iola1999/nsfw-detect-onnx.
 Runs on GitHub Actions. The repository is public, so it prints counts only.
 """
 import hashlib, json, os, re, sys, urllib.error, urllib.request
+from datetime import datetime, timedelta, timezone
 
 import cv2
 import numpy as np
@@ -16,6 +17,7 @@ MODEL_URL = "https://github.com/iola1999/nsfw-detect-onnx/releases/download/v1.0
 MODEL_SHA = "7205637aef1a3956932670f28ce802538d8980741e747862f8dcb4b5a127c268"
 LIMIT = 0.80      # porn + drawn porn. Swimwear and "suggestive" pictures are not removed.
 BUCKET = "profile-photos"
+ORPHAN_HOURS = 24   # a file no profile uses is only deleted once it is this old
 
 
 class Model:
@@ -59,6 +61,46 @@ def promote(api, user_id):
     left = api.rows("GET", "/rest/v1/photos?select=id,position&order=position.asc&user_id=eq." + user_id)
     if left and left[0]["position"] != 0:
         api.rows("PATCH", "/rest/v1/photos?id=eq." + left[0]["id"], {"position": 0})
+
+
+def listing(api, prefix):
+    start = 0
+    while True:
+        page = api.rows("POST", "/storage/v1/object/list/" + BUCKET,
+                        {"prefix": prefix, "limit": 100, "offset": start})
+        yield from page
+        if len(page) < 100:
+            return
+        start += 100
+
+
+def sweep(api, limit=200):
+    """Deletes old picture files that no profile uses, left behind by an interrupted delete or upload."""
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=ORPHAN_HOURS)
+    old = []       # listed before reading the rows, then each one is checked again before deleting
+    for folder in list(listing(api, "")):
+        for item in listing(api, folder["name"]):
+            path = folder["name"] + "/" + item["name"]
+            made = item.get("created_at")
+            if (made and re.fullmatch(r"[0-9a-f-]{36}/[\w-]+\.webp", path)
+                    and datetime.fromisoformat(made.replace("Z", "+00:00")) < cutoff):
+                old.append(path)
+    used = {object_path(u) for p in all_photos(api) for u in (p["url"], p["thumb_url"])
+            if u and "/" + BUCKET + "/" in u}
+    orphans = []
+    for path in old:
+        if len(orphans) >= limit:
+            break
+        if path in used:
+            continue
+        # ask again for this one file, in case rows moved while the list was being read
+        # (the database requires thumb_url to equal url, so asking about url is enough)
+        if not api.rows("GET", "/rest/v1/photos?select=id&limit=1&url=like.*" + path):
+            orphans.append(path)
+    if orphans:
+        api.call("DELETE", "/storage/v1/object/" + BUCKET, {"prefixes": orphans})
+    print("unused photo files deleted:", len(orphans))
+    return orphans
 
 
 def run(api, model, faces, seen, budget=400):
@@ -111,7 +153,13 @@ if __name__ == "__main__":
     folder = os.environ.get("MODEL_DIR", "/tmp")
     state = os.path.join(os.environ.get("STATE_DIR", folder), "checked.txt")
     seen = set(open(state).read().split()) if os.path.exists(state) else set()
-    result, keep = run(Api(os.environ["SUPABASE_URL"], key), Model(folder), Faces(folder), seen)
+    api = Api(os.environ["SUPABASE_URL"], key)
+    result, keep = run(api, Model(folder), Faces(folder), seen)
     with open(state, "w") as f:
         f.write("\n".join(sorted(keep)))
+    try:
+        sweep(api)
+    except Exception as e:                 # no details in a public log
+        print("cleanup failed:", type(e).__name__)
+        result["errors"] += 1
     sys.exit(1 if result["errors"] else 0)
