@@ -16,7 +16,7 @@ MATCHER = ("face_recognition_sface/face_recognition_sface_2021dec.onnx", "0ba9fb
 
 SAME_PERSON = 0.25  # the turned shot against the straight one; turned faces score lower
 SAME = 0.40        # a little stricter than the 0.363 OpenCV publishes
-DIFFERENT = 0.25   # below this it is clearly someone else; in between a person decides
+DIFFERENT = 0.25   # below this it is clearly someone else
 TURN = 0.18        # how far the nose moves off centre, as a share of the eye distance
 POSES = {"Look slightly left": 1, "Look slightly right": -1}
 
@@ -82,7 +82,7 @@ def decide_two(faces, straight, turned, photo, pose):
     if len(s_faces) != 1 or len(t_faces) != 1:
         return "rejected"
     if len(p_faces) != 1:
-        return "rejected" if not p_faces else None
+        return "rejected"          # no face or a group photo: cannot tell who is who
     front = faces.feature(s_img, s_faces[0])
     score = faces.score(front, faces.feature(p_img, p_faces[0]))
     if score < DIFFERENT or faces.score(front, faces.feature(t_img, t_faces[0])) < SAME_PERSON:
@@ -90,11 +90,11 @@ def decide_two(faces, straight, turned, photo, pose):
     # these come straight from the camera, so no clear turn means try again
     if pose not in POSES or turn(t_faces[0]) * POSES[pose] < TURN:
         return "rejected"
-    return "approved" if score >= SAME else None
+    return "approved" if score >= SAME else "rejected"     # unsure counts as no: they can retake it
 
 
 def decide(faces, selfie, photo, pose):
-    """'approved', 'rejected' or None (leave it for a person to look at)."""
+    """'approved' or 'rejected'. Nobody reviews by hand, so anything unsure is rejected."""
     two = shots(selfie)
     if two:
         return decide_two(faces, two[0], two[1], photo, pose)
@@ -103,14 +103,13 @@ def decide(faces, selfie, photo, pose):
     if len(s_faces) != 1:
         return "rejected"
     if len(p_faces) != 1:          # no face or a group photo: cannot tell who is who
-        return "rejected" if not p_faces else None
+        return "rejected"
     score = faces.score(faces.feature(s_img, s_faces[0]), faces.feature(p_img, p_faces[0]))
     if score < DIFFERENT:
         return "rejected"
-    # a wrong or unreadable head turn is not approved; some phones mirror selfies, so not rejected either
     if pose not in POSES or turn(s_faces[0]) * POSES[pose] < TURN:
-        return None
-    return "approved" if score >= SAME else None
+        return "rejected"
+    return "approved" if score >= SAME else "rejected"
 
 
 class Api:
@@ -133,7 +132,7 @@ class Api:
         return self.call("GET", "/storage/v1/object/%s/%s" % (bucket, urllib.parse.quote(path)))
 
 
-KEEP_DAYS = 7      # an unsure selfie waits this long for a person, then is rejected and deleted
+KEEP_DAYS = 7      # a request still waiting after this long (nothing uploaded, or errors) is closed
 
 
 def stored_selfies(api):
@@ -166,7 +165,7 @@ def cleanup(api):
 
 
 def run(api, faces):
-    done = {"approved": 0, "rejected": 0, "waiting": 0, "errors": 0}
+    done = {"approved": 0, "rejected": 0, "errors": 0}
     waiting = api.rows("GET", "/rest/v1/verification_requests?status=eq.pending"
                               "&select=id,user_id,pose,selfie_path,photo_url&order=created_at.asc&limit=100")
     for r in waiting:
@@ -184,9 +183,6 @@ def run(api, faces):
             else:
                 photo = api.download("profile-photos", r["photo_url"].split("/profile-photos/", 1)[1])
                 verdict = decide(faces, selfie, photo, r["pose"])
-            if verdict is None:
-                done["waiting"] += 1
-                continue
             changed = api.rows("PATCH", "/rest/v1/verification_requests?status=eq.pending&id=eq." + r["id"],
                                {"status": verdict})
             if not changed:
