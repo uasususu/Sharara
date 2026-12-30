@@ -50,8 +50,8 @@ label{display:block;margin:14px 0 6px;font-weight:600;font-size:14px}
 .pcard b{display:flex;align-items:center;gap:5px;font-size:15px}
 .live{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-inline-end:5px}
 .badge{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;background:var(--accent2);color:#fff;flex:none}.badge .ic{width:10px;height:10px;stroke-width:3.5}
-.fav{position:absolute;top:9px;inset-inline-end:9px;width:34px;height:34px;border-radius:50%;background:rgba(25,20,18,.62);border:0;color:var(--accent2);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;z-index:1}
-.fav .ic{width:18px;height:18px}
+.fav{position:absolute;top:4px;inset-inline-end:4px;width:46px;height:46px;background:none;filter:drop-shadow(0 1px 4px rgba(0,0,0,.55));border:0;color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;z-index:1}
+.fav .ic{width:30px;height:30px;stroke-width:2.2}
 .tile{position:relative}
 .locked{cursor:default}.locked .blur{position:absolute;inset:-14px;filter:blur(13px)}
 .locked .nm{position:absolute;inset-inline-start:10px;bottom:30px;width:52%;height:11px;border-radius:6px;background:rgba(255,255,255,.75);filter:blur(4px)}
@@ -172,22 +172,43 @@ img,svg{-webkit-user-drag:none}img{pointer-events:none}
 #pq{margin-bottom:8px}
 #pq[hidden]{display:none}
 [data-repbox] textarea{margin:10px 0}
+
+.sheet.profile{padding:8px 8px 26px;max-height:96vh;height:96vh}.sheet.profile::before{display:none}
+.pv{position:relative;height:min(74vh,640px);border-radius:28px;overflow:hidden;background:var(--card2);direction:ltr}
+.pv [data-ph],.pv [data-ph]>*,.pvskel{width:100%;height:100%;margin:0;border-radius:0}.pv .hero{object-fit:cover}
+.pvclose{position:absolute;top:12px;left:12px;width:40px;height:40px;border-radius:50%;border:0;padding:0;background:rgba(20,16,14,.45);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.pvtab{position:absolute;top:44%;width:46px;height:136px;margin-top:-68px;border:0;padding:0;background:none;cursor:pointer;transition:transform .15s}
+.pvtab:active{transform:scale(1.12)}
+.pvtab>svg{position:absolute;inset:0;width:100%;height:100%;fill:var(--bg)}
+.pvtab.left{left:-1px}.pvtab.left>svg{transform:scaleX(-1)}.pvtab.right{right:-1px}
+.pvtab span{position:absolute;top:50%;margin-top:-15px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;color:var(--text)}
+.pvtab.left span{left:5px}.pvtab.right span{right:5px;color:#e5383b}.pvtab.right span .ic{width:28px;height:28px}.pvtab.left span .ic{stroke-width:2.6}
+.pvinfo{position:absolute;left:0;right:0;bottom:0;padding:70px 14px 16px;background:linear-gradient(transparent,rgba(0,0,0,.45) 35%,rgba(0,0,0,.82));color:#fff;pointer-events:none}
+[dir=rtl] .pvinfo{direction:rtl}
+.pvnear{display:inline-block;border:1px solid rgba(255,255,255,.8);border-radius:99px;padding:5px 12px;font-size:12px;margin-bottom:8px}
+.pvinfo h2{display:flex;align-items:center;gap:8px;margin:0;font-size:27px;color:#fff}
+.pvinfo .badge{width:21px;height:21px;background:#2f80ed}.pvinfo .badge .ic{width:13px;height:13px}
+.pvwhere{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13.5px}.pvwhere .ic{width:17px;height:17px}
+.pvchips{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;margin-top:12px;pointer-events:auto;min-height:30px}
+.pvchips>span{display:contents}.pvchips span span,.pvchips .chip,.pvchips .tag{flex:none;background:rgba(255,255,255,.2);border:0;color:#fff;border-radius:99px;padding:7px 13px;font-size:12.5px;cursor:default;white-space:nowrap}
+.pvmore{padding:4px 8px 0}.pvmore .rosebtn{margin-top:14px}
+button.pvtab.heart.liquid>svg{animation:none}button.pvtab.heart.liquid::after{display:none}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
-<script src="config.js?v=26"></script>
-<script src="i18n_en.js?v=26"></script>
-<script src="i18n_ar.js?v=26"></script>
-<script src="app_icons.js?v=26"></script>
-<script src="app_motion.js?v=26"></script>
-<script src="app_art.js?v=26"></script>
-<script src="app_data.js?v=26"></script>
-<script src="app_face.js?v=26"></script>
-<script src="app_push.js?v=26"></script>
-<script src="app_core.js?v=26"></script>
-<script src="app_views1.js?v=26"></script>
-<script src="app_views2.js?v=26"></script>
+<script src="config.js?v=27"></script>
+<script src="i18n_en.js?v=27"></script>
+<script src="i18n_ar.js?v=27"></script>
+<script src="app_icons.js?v=27"></script>
+<script src="app_motion.js?v=27"></script>
+<script src="app_art.js?v=27"></script>
+<script src="app_data.js?v=27"></script>
+<script src="app_face.js?v=27"></script>
+<script src="app_push.js?v=27"></script>
+<script src="app_core.js?v=27"></script>
+<script src="app_views1.js?v=27"></script>
+<script src="app_views2.js?v=27"></script>
 </body>
 </html>

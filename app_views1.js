@@ -131,7 +131,7 @@ function bindCards(root, rows) {
 function askedLocation() { try { return localStorage.getItem('loc:' + state.user.id) !== null; } catch (e) { return true; } }
 function filters() {
   var m = state.me;
-  return { interested_in: m.interested_in, same_religion: !!m.same_religion, min_age: Math.max(18, m.min_age || 18), max_age: m.max_age || 50, max_distance_km: m.max_distance_km || 50 };
+  return { interested_in: m.interested_in, same_religion: !!m.same_religion, min_age: Math.max(18, m.min_age || 18), max_age: m.max_age || 50, max_distance_km: m.max_distance_km || 50, min_height: m.min_height || null, max_height: m.max_height || null };
 }
 
 VIEWS.discover = function () {
@@ -209,6 +209,7 @@ function openFilters() {
   var s = sheet('<div class="spread"><h2>' + esc(t('filters')) + '</h2>' + closeBtn() + '</div>' +
     '<div class="card"><label style="margin-top:0">' + esc(t('seeking')) + '</label>' + choice('fs', SEEK, seekingKey(f.interested_in)).replace('class="row"', 'class="seg"') + '</div>' +
     '<div class="card"><div class="spread"><b>' + esc(t('agerange')) + '</b><bdi class="tag" id="agv"></bdi></div><div class="dual"><span class="track"></span><span class="on" id="fillbar"></span>' + r('a1', f.min_age, 18, hi, 'agemin') + r('a2', f.max_age, 18, hi, 'agemax') + '</div></div>' +
+    '<div class="card"><div class="spread"><b>' + esc(t('heightf')) + '</b><bdi class="tag" id="htv"></bdi></div><div class="dual"><span class="track"></span><span class="on" id="hfill"></span>' + r('h1', f.min_height || 130, 130, 230, 'height') + r('h2', f.max_height || 230, 130, 230, 'height') + '</div></div>' +
     (locationOn() ? '<div class="card"><div class="spread"><b>' + esc(t('distance')) + '</b><bdi class="tag" id="dsv"></bdi></div><input type="range" class="one" id="ds" aria-label="' + esc(t('distance')) + '" min="5" max="500" step="5" value="' + f.max_distance_km + '"></div>' : '') +
     '<button type="button" class="card rowbtn" id="sf2" role="switch" aria-checked="' + f.same_religion + '" style="border:1px solid var(--border)"><span class="grow"><b>' + esc(t('samefaith')) + '</b></span><span class="sw"></span></button>' +
     '<button type="button" class="card rowbtn" id="vo" role="switch" aria-checked="' + on1 + '" style="border:1px solid var(--border)"><span class="grow"><b>' + esc(t('verifiedonly')) + '</b></span><span class="sw"></span></button>' +
@@ -220,7 +221,15 @@ function openFilters() {
     $('#fillbar', s).style.left = ((lo - 18) / (hi - 18) * 100) + '%';
     $('#fillbar', s).style.right = (100 - (up - 18) / (hi - 18) * 100) + '%';
   }
-  $$('.dual input[type=range]', s).forEach(function (x) { x.addEventListener('input', paint); });
+  function tall() {
+    var a = Number($('#h1', s).value), b = Number($('#h2', s).value), lo = Math.min(a, b), up = Math.max(a, b);
+    $('#htv', s).textContent = lo === 130 && up === 230 ? t('anyfaith') : lo + ' – ' + up + ' ' + t('cm');
+    $('#hfill', s).style.left = (lo - 130) + '%';
+    $('#hfill', s).style.right = (230 - up) + '%';
+  }
+  [$('#a1', s), $('#a2', s)].forEach(function (x) { x.addEventListener('input', paint); });
+  [$('#h1', s), $('#h2', s)].forEach(function (x) { x.addEventListener('input', tall); });
+  tall();
   function far() { var x = $('#ds', s); $('#dsv', s).textContent = x.value + ' ' + t('km'); x.style.setProperty('--p', (x.value - 5) / 495 * 100 + '%'); }
   if ($('#ds', s)) { $('#ds', s).addEventListener('input', far); far(); }
   paint();
@@ -228,7 +237,8 @@ function openFilters() {
   on('#vo', function (b) { b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); }, s);
   on('#ap', async function () {
     var a = Number($('#a1', s).value), b = Number($('#a2', s).value);
-    var nf = { same_religion: $('#sf2', s).getAttribute('aria-checked') === 'true', interested_in: seekingList(chosen('fs')), min_age: Math.min(a, b), max_age: Math.max(a, b), max_distance_km: $('#ds', s) ? Number($('#ds', s).value) : f.max_distance_km };
+    var h1 = Number($('#h1', s).value), h2 = Number($('#h2', s).value), hl = Math.min(h1, h2), hu = Math.max(h1, h2);
+    var nf = { min_height: hl > 130 ? hl : null, max_height: hu < 230 ? hu : null, same_religion: $('#sf2', s).getAttribute('aria-checked') === 'true', interested_in: seekingList(chosen('fs')), min_age: Math.min(a, b), max_age: Math.max(a, b), max_distance_km: $('#ds', s) ? Number($('#ds', s).value) : f.max_distance_km };
     state.verifiedOnly = $('#vo', s).getAttribute('aria-checked') === 'true';
     if (await guard(function () { return api.saveFilters(nf); })) { Object.assign(state.me, nf); forget(); go('discover'); }
   }, s);
@@ -258,9 +268,18 @@ function safetyButtons(p, after) {
 
 function openPerson(p) {
   var safe = safetyButtons(p, function () { go('discover'); });
-  var s = sheet('<div class="spread"><h2>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? ' ✓' : '') + '</h2>' + closeBtn() + '</div><div class="muted">' + esc(cityName(p.city)) + '</div>' +
-    '<div data-ph><div class="skel skimg" style="margin:12px 0"></div></div><div class="row" data-facts style="margin-top:10px"></div><p data-bio></p><div class="row" data-int></div><div data-pr></div>' +
-    '<div class="row" style="margin-top:16px;flex-wrap:nowrap"><button class="btn ghost" data-a="pass" style="flex:1">' + esc(t('pass')) + '</button><button type="button" class="btn ghost rosebtn" data-rose style="flex:1">' + ROSE + esc(t('roseL')) + '</button><button class="btn hot heart" data-a="like" style="flex:1;position:relative">' + icon('heart') + esc(t('like')) + '</button></div>' + safe.html);
+  var TAB = '<svg viewBox="0 0 46 136" aria-hidden="true"><path d="M46 0C46 34 2 36 2 68s44 34 44 68z"/></svg>';
+  var where = esc(cityName(p.city)) + (p.distance_km != null ? ' • <bdi>' + Math.max(1, Math.round(p.distance_km)) + ' ' + esc(t('km')) + '</bdi>' : '');
+  var s = sheet('<div class="pv"><div data-ph><div class="skel pvskel"></div></div>' +
+    '<button type="button" class="pvclose" data-close aria-label="close">' + icon('back') + '</button>' +
+    '<button type="button" class="pvtab left" data-a="pass" aria-label="' + esc(t('pass')) + '">' + TAB + '<span>' + icon('x') + '</span></button>' +
+    '<button type="button" class="pvtab right heart" data-a="like" aria-label="' + esc(t('like')) + '">' + TAB + '<span>' + icon('heart', 'fill') + '</span></button>' +
+    '<div class="pvinfo">' + (p.distance_km != null && p.distance_km <= 10 ? '<span class="pvnear">' + esc(t('nearby')) + '</span>' : '') +
+    '<h2><span>' + esc(p.name) + ', ' + esc(p.age) + '</span>' + (p.is_verified ? badge() : '') + '</h2>' +
+    '<div class="pvwhere">' + icon('pin') + '<span>' + where + '</span></div><div class="pvchips"><span data-facts></span><span data-int></span></div></div></div>' +
+    '<div class="pvmore"><p data-bio></p><div data-pr></div><div data-more></div>' +
+    '<button type="button" class="btn ghost rosebtn wide" data-rose>' + ROSE + esc(t('roseL')) + '</button>' + safe.html + '</div>');
+  $('.sheet', s).classList.add('profile');
   safe.bind(s);
   /* a rose is limited, so it takes a press-and-hold */
   lxHold($('[data-rose]', s), function () {
@@ -278,7 +297,9 @@ function openPerson(p) {
   guard(async function () {
     var d = await api.person(p.id);
     p.interests = d.profile.interests || [];
-    $('[data-ph]', s).innerHTML = d.photos.map(function (x) { return '<img class="hero" loading="lazy" alt="" src="' + esc(x.url) + '">'; }).join('') || art('hello');
+    var pics = d.photos.map(function (x) { return '<img class="hero" loading="lazy" alt="" src="' + esc(x.url) + '">'; });
+    $('[data-ph]', s).innerHTML = pics[0] || art('hello');
+    $('[data-more]', s).innerHTML = pics.slice(1).join('');
     $('[data-bio]', s).textContent = d.profile.bio || '';
     $('[data-facts]', s).innerHTML = factTags(d.profile);
     $('[data-int]', s).innerHTML = interestTags(p.interests);

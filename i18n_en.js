@@ -31,6 +31,8 @@ window.I18N.en={
   "rel_christian": "Christian",
   "rel_other": "Other",
   "showme": "Religion preference",
+  "nearby": "Nearby with you",
+  "heightf": "Height",
   "samefaith": "Same religion only",
   "anyfaith": "Any religion",
   "height": "Height in cm (optional)",

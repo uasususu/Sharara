@@ -45,7 +45,7 @@
     logout: function () { return sb.auth.signOut(); },
     async me() {
       var p = await q(sb.from('profiles').select('*').eq('id', me).maybeSingle());
-      var v = await q(sb.from('profile_private').select('birthdate,gender,interested_in,min_age,max_age,max_distance_km,same_religion').eq('user_id', me).maybeSingle());
+      var v = await q(sb.from('profile_private').select('birthdate,gender,interested_in,min_age,max_age,max_distance_km,same_religion,min_height,max_height').eq('user_id', me).maybeSingle());
       return p && v ? Object.assign({}, p, v) : null;
     },
     /* age, photo and verified status are filled in by the database. Birthdate can only be set once. */
@@ -57,7 +57,7 @@
       var pref = { gender: d.gender, interested_in: d.interested_in, same_religion: d.same_religion };
       await q(priv ? sb.from('profile_private').update(pref).eq('user_id', me) : sb.from('profile_private').insert(Object.assign({ user_id: me, birthdate: d.birthdate }, pref)));
     },
-    saveFilters: function (f) { return q(sb.from('profile_private').update({ interested_in: f.interested_in, min_age: f.min_age, max_age: f.max_age, max_distance_km: f.max_distance_km, same_religion: f.same_religion }).eq('user_id', me)); },
+    saveFilters: function (f) { return q(sb.from('profile_private').update({ interested_in: f.interested_in, min_age: f.min_age, max_age: f.max_age, max_distance_km: f.max_distance_km, same_religion: f.same_religion, min_height: f.min_height, max_height: f.max_height }).eq('user_id', me)); },
     /* today's free rose and this week's free boost are topped up by the database */
     extras: async function () { var r = await q(sb.rpc('my_extras')); return (r && r[0]) || { roses: 0, boosts: 0, boost_until: null }; },
     boost: function () { return q(sb.rpc('activate_boost')); },

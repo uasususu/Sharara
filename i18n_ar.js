@@ -31,6 +31,8 @@ window.I18N.ar={
   "rel_christian": "مسيحي / مسيحية",
   "rel_other": "أخرى",
   "showme": "تفضيل الديانة",
+  "nearby": "قريب منك",
+  "heightf": "الطول",
   "samefaith": "نفس ديانتي فقط",
   "anyfaith": "أي ديانة",
   "height": "الطول بالسنتيمتر (اختياري)",
