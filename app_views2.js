@@ -6,9 +6,9 @@ VIEWS.likes = function () {
   var seq = state.nav;
   guard(function () { return fresh('likes', api.likes, function (d) {
     if (seq !== state.nav) { return; }
-    var tiles = d.blurs.slice(0, 6).map(function (b) {
+    var tiles = d.blurs.slice(0, 6).map(function (b, i) {
       var pic = /^data:image\//.test(b || '') ? '<img class="blur" alt="" src="' + esc(b) + '">' : '<div class="blur">' + NOPHOTO + '</div>';
-      return '<button type="button" class="pcard locked">' + pic + '<span class="lockic">' + icon('lock') + '</span><span class="nm"></span><span class="lk">' + esc(t('likedyou')) + '</span></button>';
+      return '<button type="button" class="pcard locked">' + pic + (d.roses && d.roses[i] ? '<span class="rosetag">' + ROSE + '</span>' : '') + '<span class="lockic">' + icon('lock') + '</span><span class="nm"></span><span class="lk">' + esc(t('likedyou')) + '</span></button>';
     }).join('');
     $('#list').innerHTML = !d.count ? empty('nolikes') : art('likes') + '<div class="card spread"><b>' + esc(t(d.count === 1 ? 'onelike' : 'manylikes', { n: d.count })) + '</b><button class="btn hot" id="un">' + esc(t('seewho')) + '</button></div><div class="grid">' + tiles + '</div>';
     on('#un,.locked', function () { sheet('<div class="spread"><h2>Premium</h2>' + closeBtn() + '</div>' + art('likes') + '<p class="center">' + esc(t('premiumtext')) + '</p>'); });
@@ -86,13 +86,12 @@ VIEWS.chat = function (m) {
     var safe = safetyButtons(p, function () { go('chats'); });
     var s = sheet('<div class="spread"><h2>' + esc(p.name) + '</h2>' + closeBtn() + '</div><button type="button" class="btn ghost wide" id="um">' + esc(t('unmatch')) + '</button>' + safe.html);
     safe.bind(s);
-    /* a second tap confirms, because the messages are deleted for both */
-    var sure = false;
-    on('#um', async function (b) {
-      if (!sure) { sure = true; b.textContent = t('unmatchsure'); b.classList.add('hot'); b.classList.remove('ghost'); return; }
+    /* press and hold, because the messages are deleted for both */
+    lxHold($('#um', s), async function () {
+      var b = $('#um', s);
       b.disabled = true;
       if (await guard(function () { return api.unmatch(m.id); })) { forget(); s.remove(); go('chats'); toast(t('unmatched')); } else { b.disabled = false; }
-    }, s);
+    });
   });
 };
 
@@ -234,7 +233,8 @@ function removeSheet(list, id) {
     b.disabled = true;
     if (await guard(function () { return api.setMainPhoto(photo.id); })) { s.remove(); forget(); state.me = await api.me(); go('profile'); toast(t('saved')); } else { b.disabled = false; }
   }, s);
-  on('#yes', function (b) {
+  lxHold($('#yes', s), function () {
+    var b = $('#yes', s);
     b.disabled = true;
     guard(async function () {
       var next = null, others = list.filter(function (x) { return x !== photo; });
@@ -251,7 +251,7 @@ function removeSheet(list, id) {
       if (photo.position === 0 && !next && others.length) { toast(t('rmnomain')); }
       go('profile');
     }).then(function (ok) { if (!ok) { b.disabled = false; } });
-  }, s);
+  });
 }
 
 VIEWS.profile = function () {
@@ -259,7 +259,7 @@ VIEWS.profile = function () {
   function fieldRow(k, html) { return '<div class="field"><small>' + esc(t(k)) + '</small>' + html + '</div>'; }
   page('<div class="spread"><h1>' + esc(t('profile')) + '</h1><button class="plain" id="st" style="margin-bottom:10px" aria-label="' + esc(t('settings')) + '">' + icon('gear') + '</button></div>' +
     (m.thumb_url ? '' : '<p class="muted">' + esc(t('needphoto2')) + '</p>') + '<div class="grid pgrid" id="ph"></div><button class="btn wide verifybtn" id="vf">' + icon('camera') + '<span>' + esc(m.is_verified ? t('verified') : t('verify')) + (m.is_verified ? '' : '<small>' + esc(t('getbadge')) + '</small>') + '</span></button>' +
-    '<div class="card" id="ed" style="cursor:pointer;padding:2px 14px">' + fieldRow('nameL', '<bdi>' + esc(m.name) + ', ' + esc(ageFrom(m.birthdate)) + '</bdi>') + fieldRow('bio', esc(m.bio)) + ((m.interests || []).length ? fieldRow('myinterests', '<div class="picks">' + interestTags(m.interests) + '</div>') : '') + '</div><h4>' + esc(t('promptsL')) + '</h4><div id="prs"></div>', 'profile');
+    '<button type="button" class="btn ghost wide" id="bo" hidden></button><div class="card" id="ed" style="cursor:pointer;padding:2px 14px">' + fieldRow('nameL', '<bdi>' + esc(m.name) + ', ' + esc(ageFrom(m.birthdate)) + '</bdi>') + fieldRow('bio', esc(m.bio)) + (m.religion || m.height_cm ? fieldRow('basics', '<div class="row">' + factTags(m) + '</div>') : '') + ((m.interests || []).length ? fieldRow('myinterests', '<div class="picks">' + interestTags(m.interests) + '</div>') : '') + '</div><h4>' + esc(t('promptsL')) + '</h4><div id="prs"></div>', 'profile');
   var seq = state.nav;
   function photos() { return fresh('photos', api.photos, function (list) {
     if (seq !== state.nav) { return; }
@@ -269,6 +269,24 @@ VIEWS.profile = function () {
     on('#ad', function () { pickFile(false, async function (b) { var used = list.map(function (x) { return x.position; }); if (!(await hasFace(b))) { toast(t('noface')); return; } await api.addPhoto(b, [0, 1, 2, 3].filter(function (n) { return used.indexOf(n) < 0; })[0]); state.me = await api.me(); await photos(); }); });
   }); }
   guard(photos);
+  function paintBoost(x) {
+    var b = $('#bo');
+    if (seq !== state.nav || !b) { return; }
+    b.hidden = false;
+    var until = x.boost_until && new Date(x.boost_until);
+    var on = !!until && until > new Date();
+    b.disabled = on || !x.boosts;
+    b.classList.toggle('boosting', on);
+    b.innerHTML = icon('bolt') + '<span>' + esc(on ? t('boostedfor', { n: Math.max(1, Math.round((until - Date.now()) / 60000)) }) : x.boosts ? t('boost') : t('noboost')) + '</span>';
+  }
+  guard(async function () {
+    paintBoost(await api.extras());
+    lxHold($('#bo'), async function () {
+      var b = $('#bo');
+      b.disabled = true;
+      if (await guard(api.boost)) { lxRose('bolt'); var x = await api.extras(); if (seq === state.nav) { go('profile'); } } else { b.disabled = false; }
+    });
+  });
   function prompts() { return fresh('prompts', api.prompts, function (list) {
     if (seq !== state.nav) { return; }
     $('#prs').innerHTML = list.map(function (x, i) { return '<button type="button" class="card prompt" data-pi="' + i + '"><small>' + esc(promptName(x.question)) + '</small><bdi>' + esc(x.answer) + '</bdi></button>'; }).join('') +
@@ -303,7 +321,7 @@ VIEWS.settings = function () {
     $('#adm').innerHTML = group('g_admin', row('rp', icon('ban'), 'reports'));
     on('#rp', openReports, $('#adm'));
   }).catch(function () {});
-  on('#dk', function (b) { var v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); setTheme(v ? 'dark' : 'light'); });
+  on('#dk', function (b) { var v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); lxThemeWipe(function () { setTheme(v ? 'dark' : 'light'); }); });
   on('#nt', function (b) {
     var v = b.getAttribute('aria-checked') !== 'true';
     if (v && (!window.Notification || !navigator.serviceWorker)) { toast(t('notifno')); return; }
@@ -345,10 +363,11 @@ VIEWS.settings = function () {
   on('#lo', async function () { await disablePush().catch(function () {}); await guard(api.logout); state.user = state.me = null; go('auth'); });
   on('#dl', function () {
     var s = sheet('<div class="bigic">' + icon('trash') + '</div><h2 class="center">' + esc(t('delq')) + '</h2><p class="center muted">' + esc(t('deltext')) + '</p><button class="btn hot wide" id="yes">' + esc(t('delyes')) + '</button><button class="btn soft wide" data-close>' + esc(t('cancel')) + '</button>');
-    on('#yes', async function (b) {
+    lxHold($('#yes', s), async function () {
+      var b = $('#yes', s);
       b.disabled = true;
       if (await guard(api.remove)) { await disablePush().catch(function () {}); await guard(api.logout); state.user = state.me = null; go('auth'); } else { b.disabled = false; }
-    }, s);
+    }, 1600);
   });
 };
 
@@ -365,10 +384,9 @@ function openReports() {
       }).join('') : empty('noreports')) +
       (off.length ? '<h4>' + esc(t('suspendedlist')) + '</h4>' + off.map(function (x) { return '<div class="card spread">' + who(x) + '<button class="chip" data-un="' + esc(x.user_id) + '">' + esc(t('unsuspend')) + '</button></div>'; }).join('') : ''));
     on('[data-ok]', async function (b) { if (await guard(function () { return api.adminResolve(Number(b.getAttribute('data-ok')), false); })) { openReports(); } }, s);
-    on('[data-ban]', async function (b) {
-      if (b.textContent !== t('suspendsure')) { b.textContent = t('suspendsure'); return; }
-      if (await guard(function () { return api.adminResolve(Number(b.getAttribute('data-ban')), true); })) { openReports(); }
-    }, s);
+    $$('[data-ban]', s).forEach(function (b) {
+      lxHold(b, async function () { if (await guard(function () { return api.adminResolve(Number(b.getAttribute('data-ban')), true); })) { openReports(); } });
+    });
     on('[data-un]', async function (b) { if (await guard(function () { return api.adminUnsuspend(b.getAttribute('data-un')); })) { openReports(); } }, s);
   });
 }
@@ -397,5 +415,5 @@ function promptSheet(list, old) {
     b.disabled = true;
     if (await guard(function () { return api.savePrompt(old && old.id, slot, question, a); })) { after(); } else { b.disabled = false; }
   }, s);
-  on('#prm', async function () { if (await guard(function () { return api.removePrompt(old.id); })) { after(); } }, s);
+  if ($('#prm', s)) { lxHold($('#prm', s), async function () { if (await guard(function () { return api.removePrompt(old.id); })) { after(); } }); }
 }

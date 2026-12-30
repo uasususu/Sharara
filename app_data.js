@@ -45,19 +45,22 @@
     logout: function () { return sb.auth.signOut(); },
     async me() {
       var p = await q(sb.from('profiles').select('*').eq('id', me).maybeSingle());
-      var v = await q(sb.from('profile_private').select('birthdate,gender,interested_in,min_age,max_age,max_distance_km').eq('user_id', me).maybeSingle());
+      var v = await q(sb.from('profile_private').select('birthdate,gender,interested_in,min_age,max_age,max_distance_km,same_religion').eq('user_id', me).maybeSingle());
       return p && v ? Object.assign({}, p, v) : null;
     },
     /* age, photo and verified status are filled in by the database. Birthdate can only be set once. */
     async saveMe(d) {
-      var prof = { name: d.name, city: d.city, bio: d.bio, interests: d.interests };
+      var prof = { name: d.name, city: d.city, bio: d.bio, interests: d.interests, religion: d.religion, height_cm: d.height_cm };
       var has = await q(sb.from('profiles').select('id').eq('id', me).maybeSingle());
       await q(has ? sb.from('profiles').update(prof).eq('id', me) : sb.from('profiles').insert(Object.assign({ id: me }, prof)));
       var priv = await q(sb.from('profile_private').select('user_id').eq('user_id', me).maybeSingle());
-      var pref = { gender: d.gender, interested_in: d.interested_in };
+      var pref = { gender: d.gender, interested_in: d.interested_in, same_religion: d.same_religion };
       await q(priv ? sb.from('profile_private').update(pref).eq('user_id', me) : sb.from('profile_private').insert(Object.assign({ user_id: me, birthdate: d.birthdate }, pref)));
     },
-    saveFilters: function (f) { return q(sb.from('profile_private').update({ interested_in: f.interested_in, min_age: f.min_age, max_age: f.max_age, max_distance_km: f.max_distance_km }).eq('user_id', me)); },
+    saveFilters: function (f) { return q(sb.from('profile_private').update({ interested_in: f.interested_in, min_age: f.min_age, max_age: f.max_age, max_distance_km: f.max_distance_km, same_religion: f.same_religion }).eq('user_id', me)); },
+    /* today's free rose and this week's free boost are topped up by the database */
+    extras: async function () { var r = await q(sb.rpc('my_extras')); return (r && r[0]) || { roses: 0, boosts: 0, boost_until: null }; },
+    boost: function () { return q(sb.rpc('activate_boost')); },
     async discover(filter, search) {
       var rows = await q(sb.rpc('get_discover_feed', { p_filter: filter, p_search: search || null, p_limit: 20 }));
       return rows || [];
@@ -79,7 +82,7 @@
     async likes() {
       var rows = await q(sb.rpc('get_likes_preview')) || [];
       var total = await q(sb.rpc('get_likes_count'));
-      return { count: total, blurs: rows.map(function (r) { return r.blur_data; }) };
+      return { count: total, blurs: rows.map(function (r) { return r.blur_data; }), roses: rows.map(function (r) { return !!r.is_rose; }) };
     },
     async matches() {
       var rows = await q(sb.from('matches').select('*').or('user_a.eq.' + me + ',user_b.eq.' + me).order('created_at', { ascending: false }));

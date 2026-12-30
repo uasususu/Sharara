@@ -25,6 +25,7 @@ VIEWS.auth = function () {
     try { r = await (creating ? api.signup(email, pw) : api.login(email, pw)); }
     catch (e) {
       var m = String(e && e.message);
+      if (/invalid login/i.test(m)) { lxShake([$('#em').parentNode, $('#pw').parentNode]); }
       toast(/invalid login/i.test(m) ? t('badlogin') : /already registered/i.test(m) ? t('taken') : t('error') + ' (' + m + ')');
       b.disabled = false; return;
     }
@@ -44,6 +45,11 @@ function chosen(id) { var c = $('#' + id + ' .chip.on'); return c ? c.getAttribu
 function seekingKey(list) { return !list || list.length > 1 ? 'all' : list[0]; }
 function seekingList(k) { return k === 'all' ? window.CONFIG.GENDERS.slice() : [k]; }
 var SEEK = [['woman', 'women'], ['man', 'men'], ['all', 'everyone']];
+var RELIGIONS = [['muslim', 'rel_muslim'], ['christian', 'rel_christian'], ['other', 'rel_other']];
+var SAME_FAITH = [['same', 'samefaith'], ['any', 'anyfaith']];
+function factTags(p) {
+  return (p.religion ? '<span class="chip">' + esc(t('rel_' + p.religion)) + '</span>' : '') + (p.height_cm ? '<span class="chip"><bdi>' + esc(p.height_cm) + ' ' + esc(t('cm')) + '</bdi></span>' : '');
+}
 
 /* sign-up and edit share one form */
 VIEWS.setup = function () {
@@ -53,13 +59,16 @@ VIEWS.setup = function () {
   page((state.me ? '<button class="plain" id="bk" aria-label="back">' + icon('back') + '</button>' : '') + (state.me ? '' : art('hello')) + '<h1>' + esc(t('about')) + '</h1>' + field('nm', 'name', m.name).replace('maxlength="120"', 'maxlength="40"') + field('bd', 'birth', m.birthdate, 'date') + cityField('ct', 'city', m.city) +
     '<label>' + esc(t('gender')) + '</label>' + choice('gn', window.CONFIG.GENDERS.map(function (g) { return [g, g]; }), m.gender) +
     '<label>' + esc(t('seeking')) + '</label>' + choice('sk', SEEK, m.interested_in ? seekingKey(m.interested_in) : null) +
+    '<label>' + esc(t('religion')) + '</label>' + choice('rl', RELIGIONS, m.religion) +
+    '<label>' + esc(t('showme')) + '</label>' + choice('sr', SAME_FAITH, m.same_religion === false ? 'any' : 'same') +
+    '<label for="ht">' + esc(t('height')) + '</label><input id="ht" type="number" inputmode="numeric" min="130" max="230" placeholder="170" value="' + esc(m.height_cm || '') + '">' +
     '<label for="bi">' + esc(t('bio')) + '</label><textarea id="bi" rows="3" maxlength="300">' + esc(m.bio) + '</textarea><small class="count" id="bic">' + String(m.bio || '').length + '/300</small>' +
     '<label>' + esc(t('pick5')) + '</label><div class="picks" id="it">' + INTERESTS.map(function (k) { return '<button type="button" class="chip itag' + (picked.indexOf(k) >= 0 ? ' on' : '') + '" data-k="' + k + '" aria-pressed="' + (picked.indexOf(k) >= 0) + '">' + interestIcon(k) + esc(interestName(k)) + '</button>'; }).join('') + '</div>' +
     '<button class="btn wide" id="sv">' + esc(t('continue')) + '</button>' + (state.me ? '' : '<button class="btn link wide" id="so">' + esc(t('logout')) + '</button>'));
   on('#so', async function () { await guard(api.logout); state.user = null; go('auth'); });
   $('#bd').max = max.toISOString().slice(0, 10);
   $('#bd').min = (new Date().getFullYear() - 100) + '-01-01';
-  bindChoice('gn'); bindChoice('sk');
+  bindChoice('gn'); bindChoice('sk'); bindChoice('rl'); bindChoice('sr');
   if (state.me) { $('#bd').disabled = true; }
   on('#bk', function () { go('profile'); });
   on('#it [data-k]', function (c) {
@@ -71,7 +80,8 @@ VIEWS.setup = function () {
   $('#bi').addEventListener('input', function () { $('#bic').textContent = this.value.length + '/300'; });
   on('#sv', async function (b) {
     var d = { name: $('#nm').value.trim(), birthdate: $('#bd').value, city: $('#ct').value, bio: $('#bi').value.trim(),
-      interests: picked.slice(), gender: chosen('gn') };
+      interests: picked.slice(), gender: chosen('gn'), religion: chosen('rl'), same_religion: chosen('sr') === 'same',
+      height_cm: $('#ht').value ? Number($('#ht').value) : null };
     var sk = chosen('sk');
     var bad = [];
     if (d.name.length < 2) { bad.push('#nm'); }
@@ -79,6 +89,8 @@ VIEWS.setup = function () {
     if (!d.city) { bad.push('#ct'); }
     if (!d.gender) { bad.push('#gn'); }
     if (!sk) { bad.push('#sk'); }
+    if (!d.religion) { bad.push('#rl'); }
+    if (d.height_cm !== null && !(d.height_cm >= 130 && d.height_cm <= 230 && d.height_cm % 1 === 0)) { bad.push('#ht'); }
     if (bad.length) { lxShake(bad); toast(t('fill')); return; }
     if (ageFrom(d.birthdate) < 18) { lxShake('#bd'); toast(t('underage')); return; }
     if (!state.me && !(ageFrom(d.birthdate) <= 100)) { lxShake('#bd'); toast(t('badyear')); return; }
@@ -92,6 +104,7 @@ VIEWS.setup = function () {
   });
 };
 
+var ROSE = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 13c-3.5 0-6-2.3-6-6V4l3 2 3-3 3 3 3-2v3c0 3.7-2.5 6-6 6zM12 13v8M12 18c-1-2-3-3-5-3 0 2 2 4 5 3zM9 9c1 1.5 5 1.5 6-1"/></svg>';
 function card(p) {
   var sub = esc(cityName(p.city)) + (p.distance_km != null ? ' • <bdi>' + Math.max(1, Math.round(p.distance_km)) + ' ' + esc(t('km')) + '</bdi>' : '');
   return '<div class="tile"><button type="button" class="pcard" data-p="' + esc(p.id) + '">' + (p.thumb_url ? '<img loading="lazy" alt="" src="' + esc(p.thumb_url) + '">' : NOPHOTO) +
@@ -118,7 +131,7 @@ function bindCards(root, rows) {
 function askedLocation() { try { return localStorage.getItem('loc:' + state.user.id) !== null; } catch (e) { return true; } }
 function filters() {
   var m = state.me;
-  return { interested_in: m.interested_in, min_age: Math.max(18, m.min_age || 18), max_age: m.max_age || 50, max_distance_km: m.max_distance_km || 50 };
+  return { interested_in: m.interested_in, same_religion: !!m.same_religion, min_age: Math.max(18, m.min_age || 18), max_age: m.max_age || 50, max_distance_km: m.max_distance_km || 50 };
 }
 
 VIEWS.discover = function () {
@@ -197,6 +210,7 @@ function openFilters() {
     '<div class="card"><label style="margin-top:0">' + esc(t('seeking')) + '</label>' + choice('fs', SEEK, seekingKey(f.interested_in)).replace('class="row"', 'class="seg"') + '</div>' +
     '<div class="card"><div class="spread"><b>' + esc(t('agerange')) + '</b><bdi class="tag" id="agv"></bdi></div><div class="dual"><span class="track"></span><span class="on" id="fillbar"></span>' + r('a1', f.min_age, 18, hi, 'agemin') + r('a2', f.max_age, 18, hi, 'agemax') + '</div></div>' +
     (locationOn() ? '<div class="card"><div class="spread"><b>' + esc(t('distance')) + '</b><bdi class="tag" id="dsv"></bdi></div><input type="range" class="one" id="ds" aria-label="' + esc(t('distance')) + '" min="5" max="500" step="5" value="' + f.max_distance_km + '"></div>' : '') +
+    '<button type="button" class="card rowbtn" id="sf2" role="switch" aria-checked="' + f.same_religion + '" style="border:1px solid var(--border)"><span class="grow"><b>' + esc(t('samefaith')) + '</b></span><span class="sw"></span></button>' +
     '<button type="button" class="card rowbtn" id="vo" role="switch" aria-checked="' + on1 + '" style="border:1px solid var(--border)"><span class="grow"><b>' + esc(t('verifiedonly')) + '</b></span><span class="sw"></span></button>' +
     '<button class="btn wide" id="ap">' + esc(t('apply')) + '</button>');
   bindChoice('fs', s);
@@ -210,10 +224,11 @@ function openFilters() {
   function far() { var x = $('#ds', s); $('#dsv', s).textContent = x.value + ' ' + t('km'); x.style.setProperty('--p', (x.value - 5) / 495 * 100 + '%'); }
   if ($('#ds', s)) { $('#ds', s).addEventListener('input', far); far(); }
   paint();
+  on('#sf2', function (b) { b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); }, s);
   on('#vo', function (b) { b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); }, s);
   on('#ap', async function () {
     var a = Number($('#a1', s).value), b = Number($('#a2', s).value);
-    var nf = { interested_in: seekingList(chosen('fs')), min_age: Math.min(a, b), max_age: Math.max(a, b), max_distance_km: $('#ds', s) ? Number($('#ds', s).value) : f.max_distance_km };
+    var nf = { same_religion: $('#sf2', s).getAttribute('aria-checked') === 'true', interested_in: seekingList(chosen('fs')), min_age: Math.min(a, b), max_age: Math.max(a, b), max_distance_km: $('#ds', s) ? Number($('#ds', s).value) : f.max_distance_km };
     state.verifiedOnly = $('#vo', s).getAttribute('aria-checked') === 'true';
     if (await guard(function () { return api.saveFilters(nf); })) { Object.assign(state.me, nf); forget(); go('discover'); }
   }, s);
@@ -223,7 +238,7 @@ var REPORT_KINDS = ['fake', 'harassment', 'scam', 'nude', 'underage', 'other'];
 function safetyButtons(p, after) {
   return { html: '<div class="row" style="margin-top:14px;justify-content:center"><button class="chip" data-rep>' + esc(t('report')) + '</button><button class="chip" data-blk>' + esc(t('block')) + '</button></div><div data-repbox></div>',
     bind: function (s) {
-      on('[data-blk]', async function () { if (await guard(function () { return api.block(p.id); })) { forget(); toast(t('blocked')); s.remove(); after(); } }, s);
+      lxHold($('[data-blk]', s), async function () { if (await guard(function () { return api.block(p.id); })) { forget(); toast(t('blocked')); s.remove(); after(); } });
       on('[data-rep]', function () {
         var box = $('[data-repbox]', s);
         var kind = '';
@@ -244,14 +259,28 @@ function safetyButtons(p, after) {
 function openPerson(p) {
   var safe = safetyButtons(p, function () { go('discover'); });
   var s = sheet('<div class="spread"><h2>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? ' ✓' : '') + '</h2>' + closeBtn() + '</div><div class="muted">' + esc(cityName(p.city)) + '</div>' +
-    '<div data-ph><div class="skel skimg" style="margin:12px 0"></div></div><p data-bio></p><div class="row" data-int></div><div data-pr></div>' +
-    '<div class="row" style="margin-top:16px;flex-wrap:nowrap"><button class="btn ghost" data-a="pass" style="flex:1">' + esc(t('pass')) + '</button><button class="btn hot heart" data-a="like" style="flex:1;position:relative">' + icon('heart') + esc(t('like')) + '</button></div>' + safe.html);
+    '<div data-ph><div class="skel skimg" style="margin:12px 0"></div></div><div class="row" data-facts style="margin-top:10px"></div><p data-bio></p><div class="row" data-int></div><div data-pr></div>' +
+    '<div class="row" style="margin-top:16px;flex-wrap:nowrap"><button class="btn ghost" data-a="pass" style="flex:1">' + esc(t('pass')) + '</button><button type="button" class="btn ghost rosebtn" data-rose style="flex:1">' + ROSE + esc(t('roseL')) + '</button><button class="btn hot heart" data-a="like" style="flex:1;position:relative">' + icon('heart') + esc(t('like')) + '</button></div>' + safe.html);
   safe.bind(s);
+  /* a rose is limited, so it takes a press-and-hold */
+  lxHold($('[data-rose]', s), function () {
+    var b = $('[data-rose]', s);
+    b.disabled = true;
+    guard(async function () {
+      var x = await api.extras();
+      if (!x.roses) { b.disabled = false; lxShake(b); toast(t('noroses')); return; }
+      var r = await api.like(p.id, 'rose');
+      forget();
+      lxRose();
+      setTimeout(function () { go('discover'); if (typeof r === 'string') { showMatch(r, p); } else { toast(t('rosesent')); } }, 700);
+    }).then(function (ok) { if (!ok) { b.disabled = false; } });
+  });
   guard(async function () {
     var d = await api.person(p.id);
     p.interests = d.profile.interests || [];
     $('[data-ph]', s).innerHTML = d.photos.map(function (x) { return '<img class="hero" loading="lazy" alt="" src="' + esc(x.url) + '">'; }).join('') || art('hello');
     $('[data-bio]', s).textContent = d.profile.bio || '';
+    $('[data-facts]', s).innerHTML = factTags(d.profile);
     $('[data-int]', s).innerHTML = interestTags(p.interests);
     $('[data-pr]', s).innerHTML = (d.prompts || []).map(promptHtml).join('');
   });
