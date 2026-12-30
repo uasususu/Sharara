@@ -311,6 +311,7 @@ VIEWS.settings = function () {
     group('g_privacy2', row('on', icon('eye'), 'online', sw, ' role="switch" aria-checked="' + showOnline() + '"') +
       row('lc', icon('globe'), 'uselocation', sw, ' role="switch" aria-checked="' + locationOn() + '"')) +
     group('g_app', row('dk', icon('moon'), 'darkmode', sw, ' role="switch" aria-checked="' + (theme() === 'dark') + '"') +
+      row('hx', icon('bolt'), 'vibration', sw, ' role="switch" aria-checked="' + lxHaptics() + '"') +
       '<button type="button" class="rowbtn" id="nt" role="switch" aria-checked="' + notifyOn() + '">' + icon('bell') + '<span class="grow">' + esc(t('notifs')) + '</span>' + sw + '</button>') +
     group('g_safety', row('bl', icon('ban'), 'blockedlist') + row('sf', icon('shield'), 'safety') + (window.CONFIG.TERMS_URL ? row('tm', icon('help'), 'terms') : '') + (window.CONFIG.PRIVACY_URL ? row('pp', icon('shield'), 'privacy') : '') + (window.CONFIG.SUPPORT_EMAIL ? row('hp', icon('help'), 'help') : '')) +
     '<div id="adm"></div><button class="btn ghost wide" id="lo">' + esc(t('logout')) + '</button><button class="btn link wide" id="dl" style="color:#c2372b">' + esc(t('delete')) + '</button>', 'profile');
@@ -322,6 +323,12 @@ VIEWS.settings = function () {
     on('#rp', openReports, $('#adm'));
   }).catch(function () {});
   on('#dk', function (b) { var v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); lxThemeWipe(function () { setTheme(v ? 'dark' : 'light'); }); });
+  on('#hx', function (b) {
+    var v = b.getAttribute('aria-checked') !== 'true';
+    b.setAttribute('aria-checked', v);
+    lxHaptics(v);
+    if (v) { lxBuzz(60); }
+  });
   on('#nt', function (b) {
     var v = b.getAttribute('aria-checked') !== 'true';
     if (v && (!window.Notification || !navigator.serviceWorker)) { toast(t('notifno')); return; }

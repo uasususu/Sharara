@@ -25,6 +25,7 @@ window.I18N.ar={
  "addphoto": "أضف صورة",
  "continue": "متابعة",
  "save": "حفظ",
+  "vibration": "الاهتزاز",
   "religion": "الديانة",
   "rel_muslim": "مسلم / مسلمة",
   "rel_christian": "مسيحي / مسيحية",

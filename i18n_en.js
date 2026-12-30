@@ -25,6 +25,7 @@ window.I18N.en={
  "addphoto": "Add Photo",
  "continue": "Continue",
  "save": "Save",
+  "vibration": "Vibration",
   "religion": "Religion",
   "rel_muslim": "Muslim",
   "rel_christian": "Christian",
