@@ -34,6 +34,9 @@
   /* profile photos get a new name on every upload, so phones can keep them for a year */
   function put(bucket, path, blob) { return q(sb.storage.from(bucket).upload(path, blob, { contentType: 'image/webp', cacheControl: bucket === C.PHOTO_BUCKET ? '31536000' : '3600' })); }
 
+  /* asks the checker to run now; if this fails, its own schedule still picks the picture up */
+  function checkNow() { try { sb.functions.invoke('check-now').catch(function () {}); } catch (e) {} }
+
   window.ageFrom = ageFrom;
   window.api = {
     async session() { var s = (await sb.auth.getSession()).data.session; me = s ? s.user.id : null; return s ? { id: me, email: s.user.email } : null; },
@@ -130,6 +133,7 @@
       var url = sb.storage.from(C.PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
       try { await q(sb.from('photos').insert({ user_id: me, position: position, url: url, thumb_url: url, blur_data: await tiny(blob) })); }
       catch (e) { await sb.storage.from(C.PHOTO_BUCKET).remove([path]); throw e; }
+      checkNow();
     },
     savePush: function (token, l) { return q(sb.rpc('save_push_token', { p_token: token, p_lang: l })); },
     removePush: function (token) { return q(sb.rpc('remove_push_token', { p_token: token })); },
@@ -142,7 +146,7 @@
     },
     /* the database picks the pose and the file name */
     startVerify: async function () { var r = await q(sb.rpc('start_verification')); return r[0]; },
-    sendSelfie: function (path, blob) { return put(C.VERIFY_BUCKET, path, blob); },
+    sendSelfie: async function (path, blob) { await put(C.VERIFY_BUCKET, path, blob); checkNow(); },
     verification: async function (id) { var r = await q(sb.from('verification_requests').select('status,created_at').eq('id', id)); return r[0] || null; },
     active: function () { return sb.rpc('touch_active').then(function () {}, function () {}); },
     /* needs the delete_my_account database function */
