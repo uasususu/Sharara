@@ -22,7 +22,7 @@ VIEWS.chats = function () {
     if (seq !== state.nav) { return; }
     $('#list').innerHTML = list.length ? list.map(function (m, i) {
       var line = m.last ? (m.last.mine ? t('you') + ': ' : '') + m.last.body : t('saynew');
-      return '<div class="card chatrow' + (m.unread ? ' unread' : '') + '" data-i="' + i + '"><img class="av" alt="" src="' + esc(m.person.thumb_url || 'icon.svg') + '"><div class="who2"><b>' + esc(m.person.name) + ', ' + esc(m.person.age) + '</b><span><bdi>' + esc(line) + '</bdi></span></div><div class="meta">' + (m.last ? '<small>' + esc(ago(m.last.at)) + '</small>' : '') + (m.unread ? '<i class="udot" aria-label="' + esc(t('unreadL')) + '"></i>' : '') + '</div></div>';
+      return '<div class="card chatrow' + (m.unread ? ' unread' : '') + '" data-i="' + i + '"><img class="av" alt="" src="' + esc(m.person.thumb_url || 'icon.svg') + '"><div class="who2"><b>' + esc(m.person.name) + ', ' + esc(m.person.age) + '</b><span><bdi>' + esc(line) + '</bdi></span></div><div class="msgmeta">' + (m.last ? '<small>' + esc(ago(m.last.at)) + '</small>' : '') + (m.unread ? '<i class="udot" aria-label="' + esc(t('unreadL')) + '"></i>' : '') + '</div></div>';
     }).join('') : empty('nochats');
     on('[data-i]', function (el) { var m = list[Number(el.getAttribute('data-i'))]; m.unread = false; go('chat', m); });
   }); }
@@ -35,7 +35,7 @@ VIEWS.chat = function (m) {
   page('<div class="chathead"><button class="plain" id="bk" aria-label="back">' + icon('back') + '</button><img class="av s" alt="" src="' + esc(p.thumb_url || 'icon.svg') + '">' +
     '<div style="flex:1"><b style="display:flex;align-items:center;gap:5px">' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? badge() : '') + '</b>' + (isLive(p) ? '<div class="muted" style="font-size:12px"><i class="live"></i>' + esc(t('activenow')) + '</div>' : '') + '</div>' +
     '<button class="plain" id="mo" aria-label="more">' + icon('more') + '</button></div>' +
-    '<div class="msgs" id="ms"></div><div class="composer"><input id="tx" maxlength="1000" placeholder="' + esc(t('type')) + '"><button class="btn hot round" id="sd" aria-label="send">' + icon('send', 'fill') + '</button></div>');
+    '<div class="msgs" id="ms"></div><div class="composer chatbar"><input id="tx" maxlength="1000" placeholder="' + esc(t('type')) + '"><button class="btn hot round" id="sd" aria-label="send">' + icon('send', 'fill') + '</button></div>');
   var seq = state.nav, last = null;
   function day(d) { var x = new Date(d); return x.toDateString() === new Date().toDateString() ? t('today') : x.toLocaleDateString(lang, { day: 'numeric', month: 'short' }); }
   var ck = 'chat:' + m.id, waiting = [], store = cache;
@@ -49,10 +49,17 @@ VIEWS.chat = function (m) {
   }
   function draw(list) {
     var prev = '', first = !$('#ms').firstChild, atEnd = window.innerHeight + window.scrollY >= document.body.scrollHeight - 140;
-    $('#ms').innerHTML = !list.length ? emptyArt('wave', esc(t('sayhi', { n: p.name }))) : list.map(function (x, i) {
-      var head = day(x.at), sep = head !== prev ? '<div class="day">' + esc(head) + '</div>' : '';
-      prev = head;
-      return sep + '<div class="bub' + (x.mine ? ' me' : '') + '"><div class="msg">' + esc(x.body) + '</div><div class="time">' + esc(new Date(x.at).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' })) + (x.mine && x.read && i === list.length - 1 ? ' • ' + esc(t('read')) : '') + '</div></div>';
+    var TAIL = '<svg class="tail" viewBox="0 0 8 13" aria-hidden="true"><path d="M8 0H1C0 0-.3 1 .5 1.8L8 11z"/></svg>';
+    var TICK = '<svg class="tick" viewBox="0 0 18 12" aria-hidden="true"><path d="M1 6.5l3.5 3.5L12 2"/></svg>';
+    var TICK2 = '<svg class="tick read" viewBox="0 0 18 12" aria-hidden="true"><path d="M1 6.5l3.5 3.5L12 2M9 10l.2.2L17 2"/></svg>';
+    var WAIT = '<svg class="tick" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/><path d="M6 3v3l2 1.500"/></svg>';
+    var who = null;
+    $('#ms').innerHTML = !list.length ? emptyArt('wave', esc(t('sayhi', { n: p.name }))) : list.map(function (x) {
+      var head = day(x.at), sep = head !== prev ? '<div class="day"><span>' + esc(head) + '</span></div>' : '';
+      var start = !!sep || who !== !!x.mine;
+      prev = head; who = !!x.mine;
+      var meta = '<span class="msgmeta"><bdi>' + esc(new Date(x.at).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' })) + '</bdi>' + (x.mine ? (x.pending ? WAIT : x.read ? TICK2 : TICK) : '') + '</span>';
+      return sep + '<div class="bub' + (x.mine ? ' me' : '') + (start ? ' start' : '') + '"><div class="msg">' + (start ? TAIL : '') + '<span dir="auto">' + esc(x.body) + '</span>' + meta + '</div></div>';
     }).join('');
     if (first || atEnd) { window.scrollTo(0, document.body.scrollHeight); }
   }
@@ -63,7 +70,7 @@ VIEWS.chat = function (m) {
   function send() {
     var v = $('#tx').value.trim();
     if (!v) { return; }
-    var mine = { body: v, mine: true, read: false, at: new Date().toISOString() };
+    var mine = { body: v, mine: true, read: false, pending: true, at: new Date().toISOString() };
     waiting.push(mine);
     $('#tx').value = '';
     $('#tx').focus();

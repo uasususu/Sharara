@@ -243,25 +243,35 @@
     box.classList.toggle('good', v);
   });
 
-  function tile(ink) {
-    var p = [
-      '<path d="M30 46s-14-9-14-19a8 8 0 0 1 14-5 8 8 0 0 1 14 5c0 10-14 19-14 19z"/>',
-      '<path d="M108 30c-7 0-11-4-11-11V12l6 4 5-6 5 6 6-4v7c0 7-4 11-11 11zM108 30v22M108 45c-2-4-6-6-10-6 0 4 4 8 10 6z"/>',
-      '<path d="M174 22h26v10a13 13 0 0 1-26 0zM200 25h4a5 5 0 0 1 0 11h-5M181 8c-3 4 3 5 0 9M191 8c-3 4 3 5 0 9"/>',
-      '<path d="M36 96c2 9 13 13 13 24a13 13 0 0 1-26 0c0-6 4-9 4-15 5 2 6 6 6 8 3-4 5-10 3-17z"/>',
-      '<path d="M120 104a18 14 0 1 1-8 26l-10 4 4-10a18 14 0 0 1 14-20zM108 118h.1M117 118h.1M126 118h.1"/>',
-      '<path d="M162 118l24-36 24 36zM186 82l9 36M172 70a5 5 0 1 0 .1 0"/>',
-      '<path d="M28 196v-30l20-5v28M28 196a6 5 0 1 1-12 0 6 5 0 0 1 12 0zM48 189a6 5 0 1 1-12 0 6 5 0 0 1 12 0z"/>',
-      '<path d="M92 176h34v26H92zM89 168h40v8H89zM109 168v34M109 168c-14 2-14-16 0 0 14-16 14 2 0 0"/>',
-      '<path d="M190 164a18 18 0 1 0 14 30 20 20 0 0 1-14-30zM162 166l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>',
-      '<path d="M74 70l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM150 46a4 4 0 1 0 .1 0M70 150a3 3 0 1 0 .1 0M146 152l3 3m0-3l-3 3"/>'
-    ].join('');
-    return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220" fill="none" stroke="' + ink + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>') + '")';
-  }
+  /* chat background: fine line icons over a soft coral and pink glow */
+  var I={
+  heart:'<path d="M19 14c1.5-1.5 3-3.200 3-5.5A5.500 5.500 0 0 0 16.500 3c-1.8 0-3 .5-4.500 2-1.5-1.500-2.700-2-4.500-2A5.500 5.500 0 0 0 2 8.500c0 2.300 1.500 4 3 5.500l7 7z"/>',
+  coffee:'<path d="M10 2v2M14 2v2M6 2v2M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>',
+  music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  gift:'<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.500 8a2.500 2.500 0 0 1 0-5C11 3 12 8 12 8s1-5 4.500-5a2.500 2.500 0 0 1 0 5"/>',
+  star:'<path d="M12 3l2.800 5.700 6.200.9-4.500 4.400 1.100 6.200L12 17.300l-5.600 2.900 1.100-6.200L3 9.600l6.200-.9z"/>',
+  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
+  camera:'<path d="M14.500 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
+  send:'<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
+  chat:'<path d="M7.900 20A9 9 0 1 0 4 16.100L2 22z"/>',
+  pin:'<path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+  book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+  plane:'<path d="M17.800 19.200L16 11l3.500-3.500C21 6 21.500 4 21 3c-1-.5-3 0-4.500 1.500L13 8 4.800 6.200c-.5-.1-.9.1-1.100.5l-.3.5c-.2.500-.1 1 .3 1.300L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.500 5.300c.3.400.8.500 1.300.3l.5-.2c.4-.3.6-.7.5-1.200z"/>',
+  icecream:'<path d="M7 11l4.100 10.400a1 1 0 0 0 1.800 0L17 11M17 7A5 5 0 0 0 7 7M17 7a2 2 0 0 1 0 4H7a2 2 0 0 1 0-4"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.900 4.900l1.400 1.400M17.700 17.700l1.400 1.400M2 12h2M20 12h2M6.300 17.700l-1.400 1.400M19.100 4.900l-1.400 1.400"/>',
+  pizza:'<path d="M15 11h.01M11 15h.01M16 16h.01M2 16l20 6-6-20A20 20 0 0 0 2 16M5.700 17.100a17 17 0 0 1 11.4-11.4"/>',
+  spark:'<path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.800a2 2 0 0 0-1.3-1.300L3 12l5.800-1.900a2 2 0 0 0 1.300-1.300z"/>'};
+  var K=Object.keys(I);
+  function tile(ink){var k=K,C=6,S=50;let g='';
+   for(let r=0;r<6;r++)for(let c=0;c<C;c++){const n=k[(r*7+c*3+Math.floor(c/2))%k.length],x=c*S+(r%2?S/2:0)+((r*13+c*7)%9)-4,y=r*S+((c*11+r*5)%11)-5,a=((r*37+c*53)%60)-30,z=(c+r)%3?0.92:0.78;
+    for(const dx of [0,-300])for(const dy of [0,-300,300])g+=`<g transform="translate(${x+25+dx} ${y+25+dy}) rotate(${a}) scale(${z}) translate(-12 -12)">${I[n]}</g>`;
+    g+=`<circle cx="${(x+50)%300}" cy="${(y+48+300)%300}" r="1.3"/>`;}
+   return 'url("data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" fill="none" stroke="${ink}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">${g}</svg>`)+'")'}
   var css = document.createElement('style');
   css.textContent = [
-    'body:has(.chathead)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:' + tile('#8a5a44') + ';opacity:.13}',
-    'html[data-theme=dark] body:has(.chathead)::before{background-image:' + tile('#f3d9cc') + ';opacity:.07}',
+    'body:has(.chathead)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:' + tile('#8a5a44') + ';opacity:.17}',
+    'html[data-theme=dark] body:has(.chathead)::before{background-image:' + tile('#f3d9cc') + ';opacity:.075}',
+    'body:has(.chathead)::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(90% 55% at 100% 8%,rgba(217,105,79,.22),transparent 70%),radial-gradient(90% 55% at 0% 92%,rgba(196,90,150,.17),transparent 70%)}',
     '.btn,.chip,.rowbtn,.pcard,.fav,.chatrow,nav button{transition:transform .28s cubic-bezier(.3,1.7,.4,1),background-color .2s,border-color .2s}',
     '.btn:active,.chip:active,.fav:active,.chatrow:active,nav button:active{transform:scale(.92);transition-duration:.07s}',
     '.chip.on{animation:chipon .34s cubic-bezier(.3,1.7,.4,1)}@keyframes chipon{0%{transform:scale(.9)}}',

@@ -164,7 +164,7 @@ img,svg{-webkit-user-drag:none}img{pointer-events:none}
 .who2{flex:1;min-width:0;display:flex;flex-direction:column}
 .who2 span{font-size:13px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chatrow.unread .who2 span{opacity:1;font-weight:600}
-.meta{display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-size:11px;opacity:.9}
+.mt{display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-size:11px;opacity:.9}
 .udot{width:10px;height:10px;border-radius:50%;background:var(--accent2)}
 .card.prompt{display:flex;flex-direction:column;gap:4px;width:100%;text-align:start;font:inherit;color:inherit;overflow-wrap:anywhere}
 .card.prompt small{opacity:.6}
@@ -194,22 +194,43 @@ img,svg{-webkit-user-drag:none}img{pointer-events:none}
 .pvchips>span{display:contents}.pvchips span span,.pvchips .chip,.pvchips .tag{flex:none;background:rgba(255,255,255,.2);border:0;color:#fff;border-radius:99px;padding:7px 13px;font-size:12.5px;cursor:default;white-space:nowrap}
 .pvmore{padding:4px 8px 0}.pvmore .rosebtn{margin-top:14px}
 button.pvtab.heart.liquid>svg{animation:none}button.pvtab.heart.liquid::after{display:none}
+
+.chathead{margin:-20px -16px 0;padding:12px 12px 10px;background:var(--card);box-shadow:0 1px 8px rgba(0,0,0,.12)}
+.chathead b{font-size:16px}
+.msgs{gap:2px;padding:10px 0 86px;min-height:calc(100vh - 85px);min-height:calc(100dvh - 85px);box-sizing:border-box;justify-content:flex-end}
+.msgs>*{flex:none}
+.day{text-align:center;margin:12px 0 6px}.day span{background:var(--card);border-radius:8px;padding:4px 12px;font-size:11.5px;font-weight:600;color:var(--muted);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.bub{max-width:82%;padding:0 6px}.bub.start{margin-top:8px}
+.bub .msg{position:relative;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:flex-end;column-gap:10px;padding:7px 10px 6px 12px;border-radius:14px;background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.18);font-size:15px}
+.bub .msg>span[dir]{flex:1 0 auto;max-width:100%;text-align:start}
+.bub.me .msg{background:#c2553c;color:#fff}
+.msgmeta{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;opacity:.65;white-space:nowrap;margin-bottom:-2px}
+.tick{width:16px;height:11px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.tick.read{stroke:#9fe3ff}.msgmeta:has(.tick.read){opacity:.95}
+.tail{position:absolute;top:0;width:8px;height:13px;left:-7px;fill:var(--card)}
+.bub.start .msg{border-start-start-radius:0}.bub.me.start .msg{border-start-start-radius:14px;border-start-end-radius:0}
+.bub.me .tail{left:auto;right:-7px;transform:scaleX(-1);fill:#c2553c}
+[dir=rtl] .tail{left:auto;right:-7px;transform:scaleX(-1)}[dir=rtl] .bub.me .tail{right:auto;left:-7px;transform:none}
+.composer.chatbar{background:none;border:0;gap:7px;padding:6px 8px calc(8px + env(safe-area-inset-bottom));align-items:center}
+.composer.chatbar input{background:var(--card);border:0;box-shadow:0 1px 4px rgba(0,0,0,.2);min-height:48px;margin:0}
+.composer.chatbar .round{width:48px;height:48px}
+.day::before,.day::after{display:none}.day{display:block}
+#sd{opacity:1!important}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
-<script src="config.js?v=28"></script>
-<script src="i18n_en.js?v=28"></script>
-<script src="i18n_ar.js?v=28"></script>
-<script src="app_icons.js?v=28"></script>
-<script src="app_motion.js?v=28"></script>
-<script src="app_art.js?v=28"></script>
-<script src="app_data.js?v=28"></script>
-<script src="app_face.js?v=28"></script>
-<script src="app_push.js?v=28"></script>
-<script src="app_core.js?v=28"></script>
-<script src="app_views1.js?v=28"></script>
-<script src="app_views2.js?v=28"></script>
+<script src="config.js?v=29"></script>
+<script src="i18n_en.js?v=29"></script>
+<script src="i18n_ar.js?v=29"></script>
+<script src="app_icons.js?v=29"></script>
+<script src="app_motion.js?v=29"></script>
+<script src="app_art.js?v=29"></script>
+<script src="app_data.js?v=29"></script>
+<script src="app_face.js?v=29"></script>
+<script src="app_push.js?v=29"></script>
+<script src="app_core.js?v=29"></script>
+<script src="app_views1.js?v=29"></script>
+<script src="app_views2.js?v=29"></script>
 </body>
 </html>
