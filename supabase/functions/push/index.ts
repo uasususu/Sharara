@@ -3,8 +3,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const TEXT: Record<string, Record<string, string>> = {
-  en: { message: "You have a new message", like: "Someone liked you", match: "It's a match!", report: "New report to review" },
-  ar: { message: "لديك رسالة جديدة", like: "شخص ما أعجب بك", match: "حصل تطابق!", report: "بلاغ جديد يحتاج مراجعة" },
+  en: { message: "You have a new message", like: "Someone liked you", match: "It's a match!", unmatch: "A match has ended", report: "New report to review" },
+  ar: { message: "لديك رسالة جديدة", like: "شخص ما أعجب بك", match: "حصل تطابق!", unmatch: "انتهى أحد التطابقات", report: "بلاغ جديد يحتاج مراجعة" },
 };
 
 const b64 = (v: ArrayBuffer | string) =>
@@ -50,7 +50,7 @@ Deno.serve(async (req: Request) => {
       kind = row.type;
       if (!TEXT.en[kind]) return done("ignored");
     }
-    const { data: first } = await db.rpc("claim_push", { p_event: `${table}:${id}` });
+    const { data: first } = await db.rpc("claim_push", { p_event: `${table}:${id}:${row.created_at}` });
     if (!first) return done("already sent");
 
     const { data: tokens } = kind === "report"
