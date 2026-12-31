@@ -33,21 +33,29 @@ VIEWS.chats = function () {
 VIEWS.chat = function (m) {
   var p = m.person;
   page('<div class="chathead"><button class="plain" id="bk" aria-label="back">' + icon('back') + '</button><img class="av s" alt="" src="' + esc(p.thumb_url || 'icon.svg') + '">' +
-    '<div style="flex:1"><b style="display:flex;align-items:center;gap:5px">' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? badge() : '') + '</b>' + (isLive(p) ? '<div class="muted act" style="font-size:12px"><i class="live"></i>' + esc(t('activenow')) + '</div>' : '') + '<div class="typing" id="ty" hidden>' + esc(t('typing')) + '<i></i><i></i><i></i></div></div>' +
+    '<div style="flex:1"><b style="display:flex;align-items:center;gap:5px">' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? badge() : '') + '</b>' + (isLive(p) ? '<div class="muted" style="font-size:12px"><i class="live"></i>' + esc(t('activenow')) + '</div>' : '') + '</div>' +
     '<button class="plain" id="mo" aria-label="more">' + icon('more') + '</button></div>' +
     '<div class="msgs" id="ms"></div><div class="composer chatbar"><input id="tx" maxlength="1000" placeholder="' + esc(t('type')) + '"><button class="btn hot round" id="sd" aria-label="send">' + icon('send', 'fill') + '</button></div>');
   var seq = state.nav, last = null;
   function day(d) { var x = new Date(d); return x.toDateString() === new Date().toDateString() ? t('today') : x.toLocaleDateString(lang, { day: 'numeric', month: 'short' }); }
   var ck = 'chat:' + m.id, waiting = [], store = cache;
   var quiet = null, heardCount = null;
+  var isTyping = false;
+  /* a bubble with three dots under the last message */
+  function dots() {
+    var old = $('#ty');
+    if (old) { old.remove(); }
+    if (isTyping && $('#ms')) { $('#ms').insertAdjacentHTML('beforeend', '<div class="bub" id="ty" role="status" aria-label="' + esc(t('typing')) + '"><div class="msg typing"><i></i><i></i><i></i></div></div>'); }
+  }
   function showTyping(on) {
-    var el = $('#ty');
-    if (!el || seq !== state.nav) { return; }
-    el.hidden = !on;
-    var a = $('.chathead .act');
-    if (a) { a.hidden = on; }
+    if (seq !== state.nav) { return; }
+    var atEnd = window.innerHeight + window.scrollY >= document.body.scrollHeight - 140;
     clearTimeout(quiet);
     if (on) { quiet = setTimeout(function () { showTyping(false); }, 3500); }
+    if (on === isTyping) { return; }
+    isTyping = on;
+    dots();
+    if (on && atEnd) { window.scrollTo(0, document.body.scrollHeight); }
   }
   var typer = api.typing(m.id, function () { showTyping(true); });
   state.leave = function () { clearTimeout(quiet); typer.stop(); };
@@ -58,7 +66,7 @@ VIEWS.chat = function (m) {
     if (store !== cache || seq !== state.nav || key === last) { return; }
     last = key;
     var theirs = list.filter(function (x) { return !x.mine; }).length;
-    if (heardCount !== null && theirs > heardCount) { showTyping(false); }
+    if (heardCount !== null && theirs > heardCount) { isTyping = false; clearTimeout(quiet); }
     heardCount = theirs;
     cache[ck] = list;
     draw(list.concat(waiting));
@@ -77,6 +85,7 @@ VIEWS.chat = function (m) {
       var meta = '<span class="msgmeta"><bdi>' + esc(new Date(x.at).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' })) + '</bdi>' + (x.mine ? (x.pending ? WAIT : x.read ? TICK2 : TICK) : '') + '</span>';
       return sep + '<div class="bub' + (x.mine ? ' me' : '') + (start ? ' start' : '') + '"><div class="msg">' + (start ? TAIL : '') + '<span dir="auto">' + esc(x.body) + '</span>' + meta + '</div></div>';
     }).join('');
+    dots();
     if (first || atEnd) { window.scrollTo(0, document.body.scrollHeight); }
   }
   if (cache[ck]) { draw(cache[ck]); }
