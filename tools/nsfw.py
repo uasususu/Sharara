@@ -48,7 +48,7 @@ def object_path(url):
 def all_photos(api):
     start = 0
     while True:
-        page = api.rows("GET", "/rest/v1/photos?select=id,user_id,url,thumb_url&order=created_at.asc,id.asc"
+        page = api.rows("GET", "/rest/v1/photos?select=id,user_id,url,thumb_url,checked&order=created_at.asc,id.asc"
                                "&limit=500&offset=%d" % start)
         yield from page
         if len(page) < 500:
@@ -109,7 +109,7 @@ def run(api, model, faces, seen, budget=400):
     keep = set()
     for p in list(all_photos(api)):
         key = hashlib.sha256(("face2|%s|%s|%s" % (p["id"], p["url"], p["thumb_url"])).encode()).hexdigest()
-        if key in seen:
+        if key in seen and p.get("checked"):
             keep.add(key)
             continue
         if done["checked"] >= budget:      # the rest is picked up next run
@@ -137,6 +137,8 @@ def run(api, model, faces, seen, budget=400):
                 done["removed"] += 1
                 promote(api, p["user_id"])
             else:
+                if not p.get("checked"):     # only now may other people see it
+                    api.rows("PATCH", "/rest/v1/photos?id=eq." + p["id"], {"checked": True})
                 keep.add(key)
         except Exception as e:             # no details in a public log
             done["errors"] += 1

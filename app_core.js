@@ -74,6 +74,7 @@ function level(name) {
 var here = { name: 'auth', arg: undefined }, rewinding = false;
 function render(name, arg, way) {
   clearInterval(state.timer);
+  if (state.leave) { state.leave(); state.leave = null; }
   state.nav++;
   if (name === 'auth') { forget(); state.chip = 'foryou'; state.search = ''; state.verifiedOnly = false; }
   $$('.sheetbg,.match,.cam,.vscreen').forEach(function (x) { x.remove(); });

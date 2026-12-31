@@ -8,7 +8,7 @@ VIEWS.likes = function () {
     if (seq !== state.nav) { return; }
     var tiles = d.blurs.slice(0, 6).map(function (b, i) {
       var pic = /^data:image\//.test(b || '') ? '<img class="blur" alt="" src="' + esc(b) + '">' : '<div class="blur">' + NOPHOTO + '</div>';
-      return '<button type="button" class="pcard locked">' + pic + (d.roses && d.roses[i] ? '<span class="rosetag">' + ROSE + '</span>' : '') + '<span class="lockic">' + icon('lock') + '</span><span class="nm"></span><span class="lk">' + esc(t('likedyou')) + '</span></button>';
+      return '<button type="button" class="pcard locked">' + pic + (d.roses && d.roses[i] ? '<span class="rosetag">' + ROSE + '</span>' : '') + (d.notes && d.notes[i] ? '<span class="lnote" dir="auto">' + esc(d.notes[i]) + '</span>' : '') + '<span class="lockic">' + icon('lock') + '</span><span class="nm"></span><span class="lk">' + esc(t('likedyou')) + '</span></button>';
     }).join('');
     $('#list').innerHTML = !d.count ? empty('nolikes') : art('likes') + '<div class="card spread"><b>' + esc(t(d.count === 1 ? 'onelike' : 'manylikes', { n: d.count })) + '</b><button class="btn hot" id="un">' + esc(t('seewho')) + '</button></div><div class="grid">' + tiles + '</div>';
     on('#un,.locked', function () { sheet('<div class="spread"><h2>Premium</h2>' + closeBtn() + '</div>' + art('likes') + '<p class="center">' + esc(t('premiumtext')) + '</p>'); });
@@ -33,17 +33,33 @@ VIEWS.chats = function () {
 VIEWS.chat = function (m) {
   var p = m.person;
   page('<div class="chathead"><button class="plain" id="bk" aria-label="back">' + icon('back') + '</button><img class="av s" alt="" src="' + esc(p.thumb_url || 'icon.svg') + '">' +
-    '<div style="flex:1"><b style="display:flex;align-items:center;gap:5px">' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? badge() : '') + '</b>' + (isLive(p) ? '<div class="muted" style="font-size:12px"><i class="live"></i>' + esc(t('activenow')) + '</div>' : '') + '</div>' +
+    '<div style="flex:1"><b style="display:flex;align-items:center;gap:5px">' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? badge() : '') + '</b>' + (isLive(p) ? '<div class="muted act" style="font-size:12px"><i class="live"></i>' + esc(t('activenow')) + '</div>' : '') + '<div class="typing" id="ty" hidden>' + esc(t('typing')) + '<i></i><i></i><i></i></div></div>' +
     '<button class="plain" id="mo" aria-label="more">' + icon('more') + '</button></div>' +
     '<div class="msgs" id="ms"></div><div class="composer chatbar"><input id="tx" maxlength="1000" placeholder="' + esc(t('type')) + '"><button class="btn hot round" id="sd" aria-label="send">' + icon('send', 'fill') + '</button></div>');
   var seq = state.nav, last = null;
   function day(d) { var x = new Date(d); return x.toDateString() === new Date().toDateString() ? t('today') : x.toLocaleDateString(lang, { day: 'numeric', month: 'short' }); }
   var ck = 'chat:' + m.id, waiting = [], store = cache;
+  var quiet = null, heardCount = null;
+  function showTyping(on) {
+    var el = $('#ty');
+    if (!el || seq !== state.nav) { return; }
+    el.hidden = !on;
+    var a = $('.chathead .act');
+    if (a) { a.hidden = on; }
+    clearTimeout(quiet);
+    if (on) { quiet = setTimeout(function () { showTyping(false); }, 3500); }
+  }
+  var typer = api.typing(m.id, function () { showTyping(true); });
+  state.leave = function () { clearTimeout(quiet); typer.stop(); };
+  $('#tx').addEventListener('input', function () { if ($('#tx').value) { typer.ping(); } });
   async function load() {
     var list = await api.messages(m.id);
     var key = JSON.stringify(list);
     if (store !== cache || seq !== state.nav || key === last) { return; }
     last = key;
+    var theirs = list.filter(function (x) { return !x.mine; }).length;
+    if (heardCount !== null && theirs > heardCount) { showTyping(false); }
+    heardCount = theirs;
     cache[ck] = list;
     draw(list.concat(waiting));
   }
@@ -265,13 +281,14 @@ VIEWS.profile = function () {
   var m = state.me;
   function fieldRow(k, html) { return '<div class="field"><small>' + esc(t(k)) + '</small>' + html + '</div>'; }
   page('<div class="spread"><h1>' + esc(t('profile')) + '</h1><button class="plain" id="st" style="margin-bottom:10px" aria-label="' + esc(t('settings')) + '">' + icon('gear') + '</button></div>' +
-    (m.thumb_url ? '' : '<p class="muted">' + esc(t('needphoto2')) + '</p>') + '<div class="grid pgrid" id="ph"></div><button class="btn wide verifybtn" id="vf">' + icon('camera') + '<span>' + esc(m.is_verified ? t('verified') : t('verify')) + (m.is_verified ? '' : '<small>' + esc(t('getbadge')) + '</small>') + '</span></button>' +
+    (m.thumb_url ? '' : '<p class="muted" id="np">' + esc(t('needphoto2')) + '</p>') + '<div class="grid pgrid" id="ph"></div><button class="btn wide verifybtn" id="vf">' + icon('camera') + '<span>' + esc(m.is_verified ? t('verified') : t('verify')) + (m.is_verified ? '' : '<small>' + esc(t('getbadge')) + '</small>') + '</span></button>' +
     '<button type="button" class="btn ghost wide" id="bo" hidden></button><div class="card" id="ed" style="cursor:pointer;padding:2px 14px">' + fieldRow('nameL', '<bdi>' + esc(m.name) + ', ' + esc(ageFrom(m.birthdate)) + '</bdi>') + fieldRow('bio', esc(m.bio)) + (m.religion || m.height_cm ? fieldRow('basics', '<div class="row">' + factTags(m) + '</div>') : '') + ((m.interests || []).length ? fieldRow('myinterests', '<div class="picks">' + interestTags(m.interests) + '</div>') : '') + '</div><h4>' + esc(t('promptsL')) + '</h4><div id="prs"></div>', 'profile');
   var seq = state.nav;
   function photos() { return fresh('photos', api.photos, function (list) {
     if (seq !== state.nav) { return; }
-    $('#ph').innerHTML = list.map(function (x) { return '<button type="button" class="pcard" data-ph="' + esc(x.id) + '" aria-label="' + esc(t('removephoto')) + '"><img alt="" src="' + esc(x.url) + '"><span class="rm">' + icon('x', 'sm') + '</span></button>'; }).join('') +
+    $('#ph').innerHTML = list.map(function (x) { return '<button type="button" class="pcard" data-ph="' + esc(x.id) + '" aria-label="' + esc(t('removephoto')) + '"><img alt="" src="' + esc(x.url) + '">' + (x.checked === false ? '<span class="chk">' + esc(t('checking')) + '</span>' : '') + '<span class="rm">' + icon('x', 'sm') + '</span></button>'; }).join('') +
       (list.length < 4 ? '<button type="button" class="pcard add" id="ad">' + icon('plus') + esc(t('addphoto')) + '</button>' : '');
+    if (list.length && $('#np')) { $('#np').hidden = true; }
     on('[data-ph]', function (el) { removeSheet(list, el.getAttribute('data-ph')); }, $('#ph'));
     on('#ad', function () { pickFile(false, async function (b) { var used = list.map(function (x) { return x.position; }); if (!(await hasFace(b))) { toast(t('noface')); return; } await api.addPhoto(b, [0, 1, 2, 3].filter(function (n) { return used.indexOf(n) < 0; })[0]); state.me = await api.me(); await photos(); }); });
   }); }
@@ -408,7 +425,7 @@ function openReports() {
 /* the database stores the English question; it is shown in the person's language */
 var PROMPTS = ['pq1', 'pq2', 'pq3', 'pq4', 'pq5', 'pq6'];
 function promptName(q) { var k = PROMPTS.filter(function (x) { return window.I18N.en[x] === q; })[0]; return k ? t(k) : q; }
-function promptHtml(x) { return '<div class="card prompt"><small>' + esc(promptName(x.question)) + '</small><bdi>' + esc(x.answer) + '</bdi></div>'; }
+function promptHtml(x) { return '<div class="card prompt" data-prid="' + esc(x.id || '') + '"><small>' + esc(promptName(x.question)) + '</small><bdi>' + esc(x.answer) + '</bdi></div>'; }
 function promptSheet(list, old) {
   var used = list.filter(function (x) { return x !== old; }), taken = used.map(function (x) { return x.question; });
   var free = PROMPTS.map(function (k) { return window.I18N.en[k]; }).filter(function (q) { return taken.indexOf(q) < 0; });

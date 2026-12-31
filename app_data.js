@@ -72,8 +72,8 @@
       return { profile: p || {}, prompts: prompts, photos: await q(sb.from('photos').select('*').eq('user_id', id).order('position')) };
     },
     async photos() { return q(sb.from('photos').select('*').eq('user_id', me).order('position')); },
-    async like(id, kind) {
-      await q(sb.from('likes').insert({ liker_id: me, liked_id: id, kind: kind }));
+    async like(id, kind, note) {
+      await q(sb.from('likes').insert(Object.assign({ liker_id: me, liked_id: id, kind: kind }, note || {})));
       var m = await q(sb.from('matches').select('id').or('and(user_a.eq.' + me + ',user_b.eq.' + id + '),and(user_a.eq.' + id + ',user_b.eq.' + me + ')'));
       return m.length ? m[0].id : null;
     },
@@ -82,7 +82,7 @@
     async likes() {
       var rows = await q(sb.rpc('get_likes_preview')) || [];
       var total = await q(sb.rpc('get_likes_count'));
-      return { count: total, blurs: rows.map(function (r) { return r.blur_data; }), roses: rows.map(function (r) { return !!r.is_rose; }) };
+      return { count: total, blurs: rows.map(function (r) { return r.blur_data; }), roses: rows.map(function (r) { return !!r.is_rose; }), notes: rows.map(function (r) { return r.note || ''; }) };
     },
     async matches() {
       var rows = await q(sb.from('matches').select('*').or('user_a.eq.' + me + ',user_b.eq.' + me).order('created_at', { ascending: false }));
@@ -119,6 +119,16 @@
     adminResolve: function (id, suspend) { return q(sb.rpc('admin_resolve', { p_id: id, p_suspend: suspend })); },
     adminSuspended: async function () { return await q(sb.rpc('admin_suspended')) || []; },
     adminUnsuspend: function (id) { return q(sb.rpc('admin_unsuspend', { p_user: id })); },
+    /* "is typing" goes straight between the two phones and is never stored */
+    typing: function (match, heard) {
+      if (!sb.channel) { return { ping: function () {}, stop: function () {} }; }
+      var c = sb.channel('typing:' + match), sent = 0;
+      c.on('broadcast', { event: 'typing' }, function (m) { if (m.payload && m.payload.by !== me) { heard(); } }).subscribe();
+      return {
+        ping: function () { if (Date.now() - sent > 2000) { sent = Date.now(); c.send({ type: 'broadcast', event: 'typing', payload: { by: me } }); } },
+        stop: function () { sb.removeChannel(c); }
+      };
+    },
     send: function (match, body) { return q(sb.from('messages').insert({ match_id: match, sender_id: me, body: body })); },
     block: function (id) { return q(sb.from('blocks').insert({ blocker_id: me, blocked_id: id })); },
     unblock: function (id) { return q(sb.from('blocks').delete().eq('blocker_id', me).eq('blocked_id', id)); },

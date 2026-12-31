@@ -278,6 +278,7 @@ function openPerson(p) {
     '<h2><span>' + esc(p.name) + ', ' + esc(p.age) + '</span>' + (p.is_verified ? badge() : '') + '</h2>' +
     '<div class="pvwhere">' + icon('pin') + '<span>' + where + '</span></div><div class="pvchips"><span data-facts></span><span data-int></span></div></div></div>' +
     '<div class="pvmore"><p data-bio></p><div data-pr></div><div data-more></div>' +
+    '<button type="button" class="btn ghost wide notebtn" data-note>' + icon('chat') + esc(t('addnote')) + '</button>' +
     '<button type="button" class="btn ghost rosebtn wide" data-rose>' + ROSE + esc(t('roseL')) + '</button>' + safe.html + '</div>');
   $('.sheet', s).classList.add('profile');
   safe.bind(s);
@@ -294,16 +295,35 @@ function openPerson(p) {
       setTimeout(function () { go('discover'); if (typeof r === 'string') { showMatch(r, p); } else { toast(t('rosesent')); } }, 700);
     }).then(function (ok) { if (!ok) { b.disabled = false; } });
   });
+  /* a like can carry a note about one photo or answer; it opens the chat if they like back */
+  function writeNote(target) {
+    var n = sheet('<div class="spread"><h2>' + esc(t('addnote')) + '</h2>' + closeBtn() + '</div><p class="muted">' + esc(t('notehint', { n: p.name })) + '</p><textarea id="nt" maxlength="200" rows="3" dir="auto"></textarea><button type="button" class="btn hot wide" id="ns">' + esc(t('sendlike')) + '</button>');
+    on('#ns', async function (b) {
+      var v = $('#nt', n).value.trim();
+      if (!v) { lxShake($('#nt', n)); return; }
+      b.disabled = true;
+      var r = await guard(function () { return api.like(p.id, 'like', Object.assign({ comment: v }, target)); });
+      if (r === null) { b.disabled = false; return; }
+      forget();
+      go('discover');
+      if (typeof r === 'string') { showMatch(r, p); } else { toast(t('notesent')); }
+    }, n);
+  }
+  on('[data-note]', function () { writeNote({}); }, s);
   guard(async function () {
     var d = await api.person(p.id);
     p.interests = d.profile.interests || [];
     var pics = d.photos.map(function (x) { return '<img class="hero" loading="lazy" alt="" src="' + esc(x.url) + '">'; });
     $('[data-ph]', s).innerHTML = pics[0] || art('hello');
-    $('[data-more]', s).innerHTML = pics.slice(1).join('');
+    var BUB = '<button type="button" class="notetag" aria-label="' + esc(t('addnote')) + '">' + icon('chat') + '</button>';
+    $('[data-more]', s).innerHTML = d.photos.slice(1).map(function (x, i) { return '<div class="shot" data-phid="' + esc(x.id) + '">' + pics[i + 1] + BUB + '</div>'; }).join('');
     $('[data-bio]', s).textContent = d.profile.bio || '';
     $('[data-facts]', s).innerHTML = factTags(d.profile);
     $('[data-int]', s).innerHTML = interestTags(p.interests);
     $('[data-pr]', s).innerHTML = (d.prompts || []).map(promptHtml).join('');
+    $$('[data-pr] [data-prid]', s).forEach(function (c) { c.insertAdjacentHTML('beforeend', BUB); });
+    on('.shot .notetag', function (b) { writeNote({ photo_id: b.parentNode.getAttribute('data-phid') }); }, s);
+    on('.prompt .notetag', function (b) { writeNote({ prompt_id: b.parentNode.getAttribute('data-prid') }); }, s);
   });
   on('[data-a]', async function (b) {
     var a = b.getAttribute('data-a');
