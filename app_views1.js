@@ -223,7 +223,7 @@ function openFilters() {
   }
   function tall() {
     var a = Number($('#h1', s).value), b = Number($('#h2', s).value), lo = Math.min(a, b), up = Math.max(a, b);
-    $('#htv', s).textContent = lo === 130 && up === 230 ? t('anyfaith') : lo + ' – ' + up + ' ' + t('cm');
+    $('#htv', s).textContent = lo === 130 && up === 230 ? t('anyheight') : lo + ' – ' + up + ' ' + t('cm');
     $('#hfill', s).style.left = (lo - 130) + '%';
     $('#hfill', s).style.right = (230 - up) + '%';
   }

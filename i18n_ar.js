@@ -32,6 +32,7 @@ window.I18N.ar={
   "rel_other": "أخرى",
   "showme": "تفضيل الديانة",
   "nearby": "قريب منك",
+  "anyheight": "أي طول",
   "heightf": "الطول",
   "samefaith": "نفس ديانتي فقط",
   "anyfaith": "أي ديانة",
