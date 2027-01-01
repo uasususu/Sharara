@@ -289,7 +289,7 @@ function playSong(url, owner) {
 }
 var XBADGE = '<i class="xbadge" aria-label="explicit">E</i>';
 function appleLine(url) {
-  return '<div class="apple"><a href="' + esc(url) + '" target="_blank" rel="noopener">Listen on Apple Music</a><small>provided courtesy of iTunes</small></div>';
+  return '<div class="apple"><a href="' + esc(url) + '" target="_blank" rel="noopener">Download on iTunes</a><small>provided courtesy of iTunes</small></div>';
 }
 function songCard(s) {
   return '<div class="songcard"><small>' + esc(t('mysong')) + '</small><div class="songrow"><button type="button" class="vinyl" aria-label="' + esc(t('playsong')) + '"><img alt="" src="' + esc(s.art) + '"></button>' +
