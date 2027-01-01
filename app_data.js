@@ -67,7 +67,7 @@
       return rows || [];
     },
     async searchSongs(term) {
-      var r = await fetch('https://itunes.apple.com/search?media=music&entity=song&limit=10&country=us&explicit=Yes&term=' + encodeURIComponent(term));
+      var r = await fetch('https://itunes.apple.com/search?media=music&entity=song&limit=30&country=us&explicit=Yes&term=' + encodeURIComponent(term));
       if (!r.ok) { throw new Error(r.status); }
       return ((await r.json()).results || []).filter(function (x) { return x.previewUrl && x.artworkUrl100 && x.trackViewUrl && x.trackName && x.artistName; }).map(function (x) {
         return { t: x.trackName.slice(0, 150), a: x.artistName.slice(0, 150), art: x.artworkUrl100.replace('100x100', '200x200'), preview: x.previewUrl, url: x.trackViewUrl, x: x.trackExplicitness === 'explicit' };

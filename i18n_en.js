@@ -256,5 +256,8 @@ window.I18N.en={
  "nosongs": "No songs found",
  "sg_foryou": "Suggested for you",
  "sg_popular": "Popular on Sharara",
- "sg_trending": "Trending in Egypt"
+ "sg_trending": "Trending in Egypt",
+ "x_all": "All",
+ "x_yes": "Explicit",
+ "x_no": "Non-explicit"
 };
