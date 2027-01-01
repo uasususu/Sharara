@@ -266,6 +266,72 @@ function safetyButtons(p, after) {
     } };
 }
 
+/* one shared player; it stops as soon as what started it leaves the screen */
+var songAudio = null, songOwner = null;
+function stopSong() {
+  if (songAudio) { songAudio.pause(); }
+  if (songOwner) { songOwner.classList.remove('playing'); songOwner = null; }
+}
+function playSong(url, owner) {
+  var again = songOwner === owner;
+  stopSong();
+  if (again) { return; }
+  if (!songAudio) {
+    songAudio = new Audio();
+    songAudio.addEventListener('ended', stopSong);
+    songAudio.addEventListener('timeupdate', function () { if (songOwner && !songOwner.isConnected) { stopSong(); } });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) { stopSong(); } });
+  }
+  songOwner = owner;
+  owner.classList.add('playing');
+  songAudio.src = url;
+  songAudio.play().catch(function () { stopSong(); toast(t('songwait')); });
+}
+var XBADGE = '<i class="xbadge" aria-label="explicit">E</i>';
+function appleLine(url) {
+  return '<div class="apple"><a href="' + esc(url) + '" target="_blank" rel="noopener">Listen on Apple Music</a><small>provided courtesy of iTunes</small></div>';
+}
+function songCard(s) {
+  return '<div class="songcard"><small>' + esc(t('mysong')) + '</small><div class="songrow"><button type="button" class="vinyl" aria-label="' + esc(t('playsong')) + '"><img alt="" src="' + esc(s.art) + '"></button>' +
+    '<div class="songtext"><div class="mq" dir="auto"><span><b>' + esc(s.t) + '</b><b aria-hidden="true">' + esc(s.t) + '</b></span></div><div class="artist">' + (s.x ? XBADGE : '') + '<bdi>' + esc(s.a) + '</bdi></div></div>' +
+    '<div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>' + appleLine(s.url) + '</div>';
+}
+function bindSong(box, s) {
+  var card = $('.songcard', box), mq = $('.mq', box);
+  if (mq.firstChild.firstChild.offsetWidth > mq.clientWidth) { mq.classList.add('long'); }
+  on('.vinyl', function () { playSong(s.preview, card); }, box);
+}
+function songSheet(done) {
+  var s = sheet('<div class="spread"><h2>' + esc(t('picksong')) + '</h2>' + closeBtn() + '</div><input id="sq" type="search" maxlength="60" dir="auto" autocomplete="off" placeholder="' + esc(t('searchsong')) + '"><div class="songlist" id="sl"></div><button type="button" class="btn hot wide" id="su" disabled>' + esc(t('usesong')) + '</button><div id="sa"><div class="apple"><small>provided courtesy of iTunes</small></div></div>');
+  var timer = null, asked = 0, found = [], picked = null;
+  function note(text) { $('#sl', s).innerHTML = '<p class="muted">' + esc(text) + '</p>'; }
+  function search() {
+    var term = $('#sq', s).value.trim(), n = ++asked;
+    if (term.length < 2) { $('#sl', s).innerHTML = ''; return; }
+    api.searchSongs(term).then(function (rows) {
+      if (n !== asked) { return; }
+      stopSong(); found = rows; picked = null; $('#su', s).disabled = true;
+      if (!rows.length) { note(t('nosongs')); return; }
+      $('#sl', s).innerHTML = rows.map(function (x, i) { return '<button type="button" class="songopt" data-i="' + i + '"><img alt="" src="' + esc(x.art) + '"><span class="songtext"><b dir="auto">' + esc(x.t) + '</b><span class="artist">' + (x.x ? XBADGE : '') + '<bdi>' + esc(x.a) + '</bdi></span></span><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>'; }).join('');
+      on('.songopt', function (b) {
+        picked = found[Number(b.getAttribute('data-i'))];
+        $$('.songopt', s).forEach(function (o) { o.classList.toggle('on', o === b); });
+        $('#su', s).disabled = false;
+        $('#sa', s).innerHTML = appleLine(picked.url);
+        playSong(picked.preview, b);
+      }, s);
+    }).catch(function () { if (n === asked) { note(t('songwait')); } });
+  }
+  /* search only once typing pauses: Apple limits how often one connection may ask */
+  $('#sq', s).addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(search, 800); });
+  s.addEventListener('click', function (e) { if (e.target === s || e.target.closest('[data-close]')) { stopSong(); clearTimeout(timer); asked++; } });
+  on('#su', async function (b) {
+    if (!picked) { return; }
+    b.disabled = true;
+    if (await guard(function () { return api.setSong(picked); })) { stopSong(); s.remove(); done(picked); } else { b.disabled = false; }
+  }, s);
+}
+
 function openPerson(p) {
   var safe = safetyButtons(p, function () { go('discover'); });
   var TAB = '<svg viewBox="0 0 46 136" aria-hidden="true"><path d="M46 0C46 34 2 36 2 68s44 34 44 68z"/></svg>';
@@ -277,7 +343,7 @@ function openPerson(p) {
     '<div class="pvinfo">' + (p.distance_km != null && p.distance_km <= 10 ? '<span class="pvnear">' + esc(t('nearby')) + '</span>' : '') +
     '<h2><span>' + esc(p.name) + ', ' + esc(p.age) + '</span>' + (p.is_verified ? badge() : '') + '</h2>' +
     '<div class="pvwhere">' + icon('pin') + '<span>' + where + '</span></div><div class="pvchips"><span data-facts></span><span data-int></span></div></div></div>' +
-    '<div class="pvmore"><p data-bio></p><div data-pr></div><div data-more></div>' +
+    '<div class="pvmore"><div data-song></div><p data-bio></p><div data-pr></div><div data-more></div>' +
     '<button type="button" class="btn ghost wide notebtn" data-note>' + icon('chat') + esc(t('addnote')) + '</button>' +
     '<button type="button" class="btn ghost rosebtn wide" data-rose>' + ROSE + esc(t('roseL')) + '</button>' + safe.html + '</div>');
   $('.sheet', s).classList.add('profile');
@@ -318,6 +384,7 @@ function openPerson(p) {
     var BUB = '<button type="button" class="notetag" aria-label="' + esc(t('addnote')) + '">' + icon('chat') + '</button>';
     $('[data-more]', s).innerHTML = d.photos.slice(1).map(function (x, i) { return '<div class="shot" data-phid="' + esc(x.id) + '">' + pics[i + 1] + BUB + '</div>'; }).join('');
     $('[data-bio]', s).textContent = d.profile.bio || '';
+    if (d.profile.song) { $('[data-song]', s).innerHTML = songCard(d.profile.song); bindSong($('[data-song]', s), d.profile.song); }
     $('[data-facts]', s).innerHTML = factTags(d.profile);
     $('[data-int]', s).innerHTML = interestTags(p.interests);
     $('[data-pr]', s).innerHTML = (d.prompts || []).map(promptHtml).join('');

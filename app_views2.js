@@ -291,7 +291,7 @@ VIEWS.profile = function () {
   function fieldRow(k, html) { return '<div class="field"><small>' + esc(t(k)) + '</small>' + html + '</div>'; }
   page('<div class="spread"><h1>' + esc(t('profile')) + '</h1><button class="plain" id="st" style="margin-bottom:10px" aria-label="' + esc(t('settings')) + '">' + icon('gear') + '</button></div>' +
     (m.thumb_url ? '' : '<p class="muted" id="np">' + esc(t('needphoto2')) + '</p>') + '<div class="grid pgrid" id="ph"></div><button class="btn wide verifybtn" id="vf">' + icon('camera') + '<span>' + esc(m.is_verified ? t('verified') : t('verify')) + (m.is_verified ? '' : '<small>' + esc(t('getbadge')) + '</small>') + '</span></button>' +
-    '<button type="button" class="btn ghost wide" id="bo" hidden></button><div class="card" id="ed" style="cursor:pointer;padding:2px 14px">' + fieldRow('nameL', '<bdi>' + esc(m.name) + ', ' + esc(ageFrom(m.birthdate)) + '</bdi>') + fieldRow('bio', esc(m.bio)) + (m.religion || m.height_cm ? fieldRow('basics', '<div class="row">' + factTags(m) + '</div>') : '') + ((m.interests || []).length ? fieldRow('myinterests', '<div class="picks">' + interestTags(m.interests) + '</div>') : '') + '</div><h4>' + esc(t('promptsL')) + '</h4><div id="prs"></div>', 'profile');
+    '<button type="button" class="btn ghost wide" id="bo" hidden></button><div class="card" id="ed" style="cursor:pointer;padding:2px 14px">' + fieldRow('nameL', '<bdi>' + esc(m.name) + ', ' + esc(ageFrom(m.birthdate)) + '</bdi>') + fieldRow('bio', esc(m.bio)) + (m.religion || m.height_cm ? fieldRow('basics', '<div class="row">' + factTags(m) + '</div>') : '') + ((m.interests || []).length ? fieldRow('myinterests', '<div class="picks">' + interestTags(m.interests) + '</div>') : '') + '</div><div id="sg"></div><h4>' + esc(t('promptsL')) + '</h4><div id="prs"></div>', 'profile');
   var seq = state.nav;
   function photos() { return fresh('photos', api.photos, function (list) {
     if (seq !== state.nav) { return; }
@@ -302,6 +302,18 @@ VIEWS.profile = function () {
     on('#ad', function () { pickFile(false, async function (b) { var used = list.map(function (x) { return x.position; }); if (!(await hasFace(b))) { toast(t('noface')); return; } await api.addPhoto(b, [0, 1, 2, 3].filter(function (n) { return used.indexOf(n) < 0; })[0]); state.me = await api.me(); await photos(); }); });
   }); }
   guard(photos);
+  function paintSong() {
+    var box = $('#sg');
+    if (seq !== state.nav || !box) { return; }
+    stopSong();
+    var changed = function (song) { state.me.song = song; paintSong(); };
+    box.innerHTML = m.song ? songCard(m.song) + '<div class="songact"><button type="button" class="btn ghost" id="sgc">' + esc(t('changesong')) + '</button><button type="button" class="btn ghost" id="sgr">' + esc(t('removesong')) + '</button></div>'
+      : '<button type="button" class="btn ghost wide" id="sgc">' + icon('plus', 'sm') + ' ' + esc(t('addsong')) + '</button>';
+    if (m.song) { bindSong(box, m.song); }
+    on('#sgc', function () { songSheet(function (song) { m.song = song; changed(song); toast(t('saved')); }); }, box);
+    on('#sgr', async function (b) { b.disabled = true; if (await guard(function () { return api.setSong(null); })) { m.song = null; changed(null); } else { b.disabled = false; } }, box);
+  }
+  paintSong();
   function paintBoost(x) {
     var b = $('#bo');
     if (seq !== state.nav || !b) { return; }

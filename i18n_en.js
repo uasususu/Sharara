@@ -243,5 +243,15 @@ window.I18N.en={
  "rmnomain": "Add a main photo with your face so people can see you.",
  "vlimit": "You used all 3 selfie tries for today. Try again tomorrow.",
  "camhelp": "To allow it: open this site in Chrome, tap the icon left of the address, then Permissions, then turn on Camera.",
- "pose_two": "Hold up 2 fingers"
+ "pose_two": "Hold up 2 fingers",
+ "mysong": "My song",
+ "playsong": "Play the song",
+ "addsong": "Add a song",
+ "picksong": "Pick your song",
+ "searchsong": "Search songs or artists",
+ "usesong": "Use this song",
+ "changesong": "Change song",
+ "removesong": "Remove song",
+ "songwait": "Could not load songs. Try again in a minute.",
+ "nosongs": "No songs found"
 };
