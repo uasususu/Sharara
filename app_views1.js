@@ -306,23 +306,38 @@ function songSheet(done) {
   var s = sheet('<div class="spread"><h2>' + esc(t('picksong')) + '</h2>' + closeBtn() + '</div><input id="sq" type="search" maxlength="60" dir="auto" autocomplete="off" placeholder="' + esc(t('searchsong')) + '"><div class="songlist" id="sl"></div><button type="button" class="btn hot wide" id="su" disabled>' + esc(t('usesong')) + '</button><div id="sa"><div class="apple"><small>provided courtesy of iTunes</small></div></div>');
   var timer = null, asked = 0, found = [], picked = null;
   function note(text) { $('#sl', s).innerHTML = '<p class="muted">' + esc(text) + '</p>'; }
+  function list(groups) {
+    found = []; picked = null; $('#su', s).disabled = true; $('#sa', s).innerHTML = '<div class="apple"><small>provided courtesy of iTunes</small></div>';
+    $('#sl', s).innerHTML = groups.map(function (g) {
+      return (g[0] ? '<h4 class="songhead">' + esc(t(g[0])) + '</h4>' : '') + g[1].map(function (x) { var i = found.push(x) - 1; return '<button type="button" class="songopt" data-i="' + i + '"><img alt="" src="' + esc(x.art) + '"><span class="songtext"><b dir="auto">' + esc(x.t) + '</b><span class="artist">' + (x.x ? XBADGE : '') + '<bdi>' + esc(x.a) + '</bdi></span></span><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>'; }).join('');
+    }).join('');
+    on('.songopt', function (b) {
+      picked = found[Number(b.getAttribute('data-i'))];
+      $$('.songopt', s).forEach(function (o) { o.classList.toggle('on', o === b); });
+      $('#su', s).disabled = false;
+      $('#sa', s).innerHTML = appleLine(picked.url);
+      playSong(picked.preview, b);
+    }, s);
+  }
+  /* shown while the box is empty; either source may fail without hiding the other */
+  var ideas = Promise.all([api.suggestedSongs().catch(function () { return []; }), api.trendingSongs().catch(function () { return []; })]).then(function (r) {
+    var seen = {};
+    return [['sg_foryou', r[0].filter(function (x) { return x.kind === 'foryou'; }).map(function (x) { return x.song; })],
+      ['sg_popular', r[0].filter(function (x) { return x.kind === 'popular'; }).map(function (x) { return x.song; })],
+      ['sg_trending', r[1]]].map(function (g) { return [g[0], g[1].filter(function (x) { if (seen[x.url]) { return false; } seen[x.url] = 1; return true; }).slice(0, 10)]; }).filter(function (g) { return g[1].length; });
+  });
+  function showIdeas(n) { ideas.then(function (g) { if (n === asked && s.isConnected) { stopSong(); list(g); } }); }
   function search() {
     var term = $('#sq', s).value.trim(), n = ++asked;
-    if (term.length < 2) { $('#sl', s).innerHTML = ''; return; }
+    if (term.length < 2) { showIdeas(n); return; }
     api.searchSongs(term).then(function (rows) {
       if (n !== asked) { return; }
-      stopSong(); found = rows; picked = null; $('#su', s).disabled = true;
-      if (!rows.length) { note(t('nosongs')); return; }
-      $('#sl', s).innerHTML = rows.map(function (x, i) { return '<button type="button" class="songopt" data-i="' + i + '"><img alt="" src="' + esc(x.art) + '"><span class="songtext"><b dir="auto">' + esc(x.t) + '</b><span class="artist">' + (x.x ? XBADGE : '') + '<bdi>' + esc(x.a) + '</bdi></span></span><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>'; }).join('');
-      on('.songopt', function (b) {
-        picked = found[Number(b.getAttribute('data-i'))];
-        $$('.songopt', s).forEach(function (o) { o.classList.toggle('on', o === b); });
-        $('#su', s).disabled = false;
-        $('#sa', s).innerHTML = appleLine(picked.url);
-        playSong(picked.preview, b);
-      }, s);
+      stopSong();
+      if (!rows.length) { picked = null; $('#su', s).disabled = true; note(t('nosongs')); return; }
+      list([['', rows]]);
     }).catch(function () { if (n === asked) { note(t('songwait')); } });
   }
+  showIdeas(asked);
   /* search only once typing pauses: Apple limits how often one connection may ask */
   $('#sq', s).addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(search, 800); });
   s.addEventListener('click', function (e) { if (e.target === s || e.target.closest('[data-close]')) { stopSong(); clearTimeout(timer); asked++; } });

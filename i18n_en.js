@@ -253,5 +253,8 @@ window.I18N.en={
  "changesong": "Change song",
  "removesong": "Remove song",
  "songwait": "Could not load songs. Try again in a minute.",
- "nosongs": "No songs found"
+ "nosongs": "No songs found",
+ "sg_foryou": "Suggested for you",
+ "sg_popular": "Popular on Sharara",
+ "sg_trending": "Trending in Egypt"
 };

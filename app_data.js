@@ -38,6 +38,7 @@
   function checkNow() { try { sb.functions.invoke('check-now').catch(function () {}); } catch (e) {} }
 
   window.ageFrom = ageFrom;
+  var trending = null;
   window.api = {
     async session() { var s = (await sb.auth.getSession()).data.session; me = s ? s.user.id : null; return s ? { id: me, email: s.user.email } : null; },
     login: function (email, password) { return q(sb.auth.signInWithPassword({ email: email, password: password })); },
@@ -71,6 +72,25 @@
       return ((await r.json()).results || []).filter(function (x) { return x.previewUrl && x.artworkUrl100 && x.trackViewUrl && x.trackName && x.artistName; }).map(function (x) {
         return { t: x.trackName.slice(0, 150), a: x.artistName.slice(0, 150), art: x.artworkUrl100.replace('100x100', '200x200'), preview: x.previewUrl, url: x.trackViewUrl, x: x.trackExplicitness === 'explicit' };
       });
+    },
+    suggestedSongs: async function () { return (await q(sb.rpc('song_suggestions'))) || []; },
+    /* Apple's public chart for Egypt; kept for the visit so it is asked for once */
+    trendingSongs: async function () {
+      if (trending) { return trending; }
+      var r = await fetch('https://itunes.apple.com/eg/rss/topsongs/limit=15/json');
+      if (!r.ok) { throw new Error(r.status); }
+      var list = ((await r.json()).feed || {}).entry || [];
+      var rows = [].concat(list).map(function (e) {
+        var links = [].concat(e.link || []).map(function (l) { return l.attributes || {}; });
+        var pre = links.filter(function (l) { return /^audio/.test(l.type || ''); })[0];
+        var page = links.filter(function (l) { return l.rel === 'alternate'; })[0];
+        var art = [].concat(e['im:image'] || []).pop();
+        if (!pre || !page || !art || !e['im:name'] || !e['im:artist']) { return null; }
+        return { t: e['im:name'].label.slice(0, 150), a: e['im:artist'].label.slice(0, 150), art: art.label.replace(/\/\d+x\d+(bb)?\./, '/200x200bb.'), preview: pre.href, url: page.href,
+          x: ((e['im:contentAdvisoryRating'] || {}).label || '') === 'Explicit' };
+      }).filter(Boolean);
+      if (rows.length) { trending = rows; }
+      return rows;
     },
     setSong: function (song) { return q(sb.from('profiles').update({ song: song }).eq('id', me)); },
     async person(id) {
