@@ -279,7 +279,8 @@ function playSong(url, owner) {
   if (!songAudio) {
     songAudio = new Audio();
     songAudio.addEventListener('ended', stopSong);
-    songAudio.addEventListener('timeupdate', function () { if (songOwner && !songOwner.isConnected) { stopSong(); } });
+    /* never more than 30 seconds, even if Apple sends a longer clip */
+    songAudio.addEventListener('timeupdate', function () { if (songOwner && (songAudio.currentTime >= 30 || !songOwner.isConnected)) { stopSong(); } });
     document.addEventListener('visibilitychange', function () { if (document.hidden) { stopSong(); } });
   }
   songOwner = owner;
