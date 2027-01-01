@@ -305,7 +305,7 @@ function bindSong(box, s) {
 function songSheet(done) {
   var s = sheet('<div class="spread"><h2>' + esc(t('picksong')) + '</h2>' + closeBtn() + '</div><input id="sq" type="search" maxlength="60" dir="auto" autocomplete="off" placeholder="' + esc(t('searchsong')) + '"><div class="songlist" id="sl"></div><button type="button" class="btn hot wide" id="su" disabled>' + esc(t('usesong')) + '</button><div id="sa"><div class="apple"><small>provided courtesy of iTunes</small></div></div>');
   var timer = null, asked = 0, found = [], picked = null;
-  function note(text) { $('#sl', s).innerHTML = '<p class="muted">' + esc(text) + '</p>'; }
+  function note(text, pic) { $('#sl', s).innerHTML = (pic ? art(pic) : '') + '<p class="muted" style="text-align:center">' + esc(text) + '</p>'; }
   function list(groups) {
     found = []; picked = null; $('#su', s).disabled = true; $('#sa', s).innerHTML = '<div class="apple"><small>provided courtesy of iTunes</small></div>';
     $('#sl', s).innerHTML = groups.map(function (g) {
@@ -333,7 +333,7 @@ function songSheet(done) {
     api.searchSongs(term).then(function (rows) {
       if (n !== asked) { return; }
       stopSong();
-      if (!rows.length) { picked = null; $('#su', s).disabled = true; note(t('nosongs')); return; }
+      if (!rows.length) { picked = null; $('#su', s).disabled = true; note(t('nosongs'), 'nosongs'); return; }
       list([['', rows]]);
     }).catch(function () { if (n === asked) { note(t('songwait')); } });
   }
