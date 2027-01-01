@@ -368,7 +368,7 @@ VIEWS.settings = function () {
     b.setAttribute('aria-checked', v);
     guard(async function () {
       if (v && (await Notification.requestPermission()) !== 'granted') { b.setAttribute('aria-checked', false); toast(t('notifblocked')); return; }
-      try { await (v ? enablePush() : disablePush()); }
+      try { await (v ? enablePush(true) : disablePush()); }
       catch (e) { b.setAttribute('aria-checked', !v); throw e; }
     });
   });

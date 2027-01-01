@@ -9,7 +9,7 @@ function loadScript(src) {
   });
 }
 function notifyOn() { try { return localStorage.getItem('notify') === '1' && window.Notification && Notification.permission === 'granted'; } catch (e) { return false; } }
-async function pushToken() {
+async function pushToken(fresh) {
   if (!pushLib) {
     pushLib = loadScript(PUSH_LIB + 'firebase-app-compat.js').then(function () { return loadScript(PUSH_LIB + 'firebase-messaging-compat.js'); })
       .then(function () { firebase.initializeApp(window.CONFIG.FIREBASE); }).catch(function (e) { pushLib = null; throw e; });
@@ -17,10 +17,17 @@ async function pushToken() {
   await pushLib;
   await navigator.serviceWorker.register('sw.js');
   var reg = await navigator.serviceWorker.ready;
-  return firebase.messaging().getToken({ vapidKey: window.CONFIG.VAPID_KEY, serviceWorkerRegistration: reg });
+  var m = firebase.messaging(), opts = { vapidKey: window.CONFIG.VAPID_KEY, serviceWorkerRegistration: reg };
+  var token = await m.getToken(opts);
+  /* a saved address can expire without the phone knowing, so ask Google for a new one */
+  if (fresh) { await m.deleteToken(); token = await m.getToken(opts); }
+  return token;
 }
-async function enablePush() {
-  var token = await pushToken();
+async function enablePush(fresh) {
+  var old = false;
+  try { old = localStorage.getItem('pushv') !== '2'; } catch (e) {}
+  var token = await pushToken(fresh || old);
+  try { localStorage.setItem('pushv', '2'); } catch (e) {}
   await api.savePush(token, lang);
   localStorage.setItem('notify', '1');
   localStorage.setItem('pushtoken', token);
