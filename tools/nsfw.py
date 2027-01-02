@@ -103,6 +103,74 @@ def sweep(api, limit=200):
     return orphans
 
 
+CHAT = "chat-media"
+CHAT_DAYS = 30
+CHAT_PATH = re.compile(r"[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-z-]{1,40}\.(webp|jpg|webm|m4a|ogg)")
+
+
+def chat_photos(api, model, budget=200):
+    """A photo sent in chat is shown to the other person only after it passes. No face is needed."""
+    done = {"checked": 0, "removed": 0, "errors": 0}
+    rows = api.rows("GET", "/rest/v1/messages?select=id,media_path&media_kind=eq.photo&media_ok=is.false"
+                           "&order=id.asc&limit=%d" % budget)
+    for m in rows:
+        try:
+            path = m["media_path"]
+            if not CHAT_PATH.fullmatch(path):
+                raise ValueError("unexpected path")
+            try:
+                bad = model.explicit(api.download(CHAT, path)) >= LIMIT
+            except urllib.error.HTTPError as e:
+                if e.code not in (400, 404):
+                    raise
+                bad = True
+            except ValueError:         # not a picture
+                bad = True
+            if bad:
+                api.call("DELETE", "/storage/v1/object/" + CHAT, {"prefixes": [path]})
+                api.rows("PATCH", "/rest/v1/messages?id=eq.%d" % m["id"], {"media_kind": "removed", "media_path": None})
+                done["removed"] += 1
+            else:
+                api.rows("PATCH", "/rest/v1/messages?id=eq.%d" % m["id"], {"media_ok": True})
+            done["checked"] += 1
+        except Exception as e:         # no details in a public log
+            done["errors"] += 1
+            print("one chat photo failed:", type(e).__name__)
+    print("chat photos", json.dumps(done))
+    return done
+
+
+def chat_sweep(api, limit=200):
+    """Deletes chat files older than CHAT_DAYS, and day-old files that no message uses (unmatch, deleted account)."""
+    now = datetime.now(timezone.utc)
+    gone = []
+
+    def names(prefix):
+        start = 0
+        while True:
+            page = api.rows("POST", "/storage/v1/object/list/" + CHAT, {"prefix": prefix, "limit": 100, "offset": start})
+            yield from page
+            if len(page) < 100:
+                return
+            start += 100
+
+    for match in list(names("")):
+        for user in list(names(match["name"])):
+            for item in list(names(match["name"] + "/" + user["name"])):
+                path = "/".join((match["name"], user["name"], item["name"]))
+                if len(gone) >= limit or not item.get("created_at") or not CHAT_PATH.fullmatch(path):
+                    continue
+                age = now - datetime.fromisoformat(item["created_at"].replace("Z", "+00:00"))
+                if age > timedelta(days=CHAT_DAYS) or (
+                        age > timedelta(hours=ORPHAN_HOURS)
+                        and not api.rows("GET", "/rest/v1/messages?select=id&limit=1&media_path=eq." + path)):
+                    gone.append(path)
+    if gone:
+        api.call("DELETE", "/storage/v1/object/" + CHAT, {"prefixes": gone})
+    print("old chat files deleted:", len(gone))
+    return gone
+
+
 def run(api, model, faces, seen, budget=400):
     """seen: keys of photos already checked. Returns (counts, new set of keys)."""
     done = {"checked": 0, "removed": 0, "errors": 0}
@@ -156,11 +224,20 @@ if __name__ == "__main__":
     state = os.path.join(os.environ.get("STATE_DIR", folder), "checked.txt")
     seen = set(open(state).read().split()) if os.path.exists(state) else set()
     api = Api(os.environ["SUPABASE_URL"], key)
-    result, keep = run(api, Model(folder), Faces(folder), seen)
+    model = Model(folder)
+    # chat photos first: someone is waiting to see them
+    try:
+        chat = chat_photos(api, model)
+    except Exception as e:
+        chat = {"errors": 1}
+        print("chat check failed:", type(e).__name__)
+    result, keep = run(api, model, Faces(folder), seen)
+    result["errors"] += chat["errors"]
     with open(state, "w") as f:
         f.write("\n".join(sorted(keep)))
     try:
         sweep(api)
+        chat_sweep(api)
     except Exception as e:                 # no details in a public log
         print("cleanup failed:", type(e).__name__)
         result["errors"] += 1

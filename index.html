@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://www.gstatic.com; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src https://*.itunes.apple.com https://*.mzstatic.com; img-src 'self' data: blob: https://*.mzstatic.com https://yubwryodyittwkqavifn.supabase.co https://*.googleusercontent.com; connect-src 'self' https://itunes.apple.com https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com https://yubwryodyittwkqavifn.supabase.co wss://yubwryodyittwkqavifn.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://www.gstatic.com; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src blob: https://yubwryodyittwkqavifn.supabase.co https://*.itunes.apple.com https://*.mzstatic.com; img-src 'self' data: blob: https://*.mzstatic.com https://yubwryodyittwkqavifn.supabase.co https://*.googleusercontent.com; connect-src 'self' https://itunes.apple.com https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com https://yubwryodyittwkqavifn.supabase.co wss://yubwryodyittwkqavifn.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#f8f4ee">
 <link rel="manifest" href="manifest.json">
@@ -197,7 +197,7 @@ button.pvtab.heart.liquid>svg{animation:none}button.pvtab.heart.liquid::after{di
 
 .chathead{margin:-20px -16px 0;padding:12px 12px 10px;background:var(--card);box-shadow:0 1px 8px rgba(0,0,0,.12)}
 .chathead b{font-size:16px}
-.msgs{gap:2px;padding:10px 0 86px;min-height:calc(100vh - 85px);min-height:calc(100dvh - 85px);box-sizing:border-box;justify-content:flex-end}
+.msgs{gap:2px;padding:10px 0 132px;min-height:calc(100vh - 85px);min-height:calc(100dvh - 85px);box-sizing:border-box;justify-content:flex-end}
 .msgs>*{flex:none}
 .day{text-align:center;margin:12px 0 6px}.day span{background:var(--card);border-radius:8px;padding:4px 12px;font-size:11.5px;font-weight:600;color:var(--muted);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .bub{max-width:82%;padding:0 6px}.bub.start{margin-top:8px}
@@ -259,22 +259,41 @@ button.pvtab.heart.liquid>svg{animation:none}button.pvtab.heart.liquid::after{di
 @keyframes songspin{to{transform:rotate(360deg)}}
 @keyframes songeq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
 @keyframes songmq{to{transform:translateX(-50%)}}
+.composer.chatbar .cbox{flex:1;min-width:0;background:var(--card);border:1px solid var(--border);border-radius:28px;box-shadow:0 2px 12px rgba(0,0,0,.14);padding:4px 8px 8px}
+.composer.chatbar .cbox input{width:100%;box-shadow:none;background:none;min-height:44px;padding:8px 10px;outline:none}
+.composer.chatbar .cbox:focus-within{border-color:var(--accent2)}
+.cbar{display:flex;align-items:center;gap:8px}.cbar .grow{flex:1}
+.cbar [hidden],.cbox [hidden]{display:none!important}
+.cbtn{width:44px;height:44px;flex:none;border:0;border-radius:50%;background:var(--card2);color:inherit;display:grid;place-items:center;cursor:pointer}
+.composer.chatbar .cbar .round{width:44px;height:44px}
+.recline{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;font-variant-numeric:tabular-nums}
+.recline i{width:11px;height:11px;border-radius:50%;background:#e0364a;animation:recblink 1s ease-in-out infinite}
+@keyframes recblink{50%{opacity:.25}}
+.mphoto{cursor:pointer;position:relative;display:block;flex:1 0 auto}.mphoto img{display:block;width:210px;max-width:100%;height:210px;object-fit:cover;border-radius:10px;background:rgba(128,128,128,.2)}
+.mphoto em{position:absolute;inset:auto 8px 8px auto;font-style:normal;font-size:11px;padding:3px 8px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff}
+.mnote{flex:1 0 auto;font-style:italic;opacity:.75}
+.voice{display:flex;align-items:center;gap:10px;flex:1 0 auto;width:200px;padding:4px 0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;direction:ltr}
+.vplay{width:0;height:0;flex:none;border-left:13px solid currentColor;border-block:8px solid transparent}
+.voice.on .vplay{width:12px;height:16px;border-block:0;border-inline:4px solid currentColor}
+.vline{flex:1;height:4px;border-radius:2px;background:rgba(128,128,128,.4);overflow:hidden}.vfill{display:block;width:0;height:100%;background:currentColor}
+.mfull{position:fixed;inset:0;z-index:10000;border:0;padding:12px;background:rgba(0,0,0,.92);display:grid;place-items:center}.mfull img{max-width:100%;max-height:92vh}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
-<script src="config.js?v=43"></script>
-<script src="i18n_en.js?v=43"></script>
-<script src="i18n_ar.js?v=43"></script>
-<script src="app_icons.js?v=43"></script>
-<script src="app_motion.js?v=43"></script>
-<script src="app_art.js?v=43"></script>
-<script src="app_data.js?v=43"></script>
-<script src="app_face.js?v=43"></script>
-<script src="app_push.js?v=43"></script>
-<script src="app_core.js?v=43"></script>
-<script src="app_views1.js?v=43"></script>
-<script src="app_views2.js?v=43"></script>
+<script src="config.js?v=44"></script>
+<script src="i18n_en.js?v=44"></script>
+<script src="i18n_ar.js?v=44"></script>
+<script src="app_icons.js?v=44"></script>
+<script src="app_motion.js?v=44"></script>
+<script src="app_art.js?v=44"></script>
+<script src="app_data.js?v=44"></script>
+<script src="app_face.js?v=44"></script>
+<script src="app_push.js?v=44"></script>
+<script src="app_media.js?v=44"></script>
+<script src="app_core.js?v=44"></script>
+<script src="app_views1.js?v=44"></script>
+<script src="app_views2.js?v=44"></script>
 </body>
 </html>

@@ -118,8 +118,8 @@
       var p = await profilesById(rows.map(other));
       var last = {}, unread = {};
       if (rows.length) {
-        (await q(sb.from('messages').select('match_id,sender_id,body,read_at,created_at').in('match_id', rows.map(function (m) { return m.id; })).order('created_at', { ascending: false }).limit(500))).forEach(function (x) {
-          if (!last[x.match_id] || x.created_at > last[x.match_id].at) { last[x.match_id] = { body: x.body, mine: x.sender_id === me, at: x.created_at }; }
+        (await q(sb.from('messages').select('match_id,sender_id,body,read_at,created_at,media_kind').in('match_id', rows.map(function (m) { return m.id; })).order('created_at', { ascending: false }).limit(500))).forEach(function (x) {
+          if (!last[x.match_id] || x.created_at > last[x.match_id].at) { last[x.match_id] = { body: x.media_kind ? t(x.media_kind === 'voice' ? 'm_voice' : x.media_kind === 'photo' ? 'm_photo' : 'm_removed') : x.body, mine: x.sender_id === me, at: x.created_at }; }
           if (x.sender_id !== me && !x.read_at) { unread[x.match_id] = true; }
         });
       }
@@ -131,7 +131,7 @@
       if (rows.some(function (m) { return m.sender_id !== me && !m.read_at; })) {
         await q(sb.from('messages').update({ read_at: new Date().toISOString() }).eq('match_id', match).neq('sender_id', me).is('read_at', null));
       }
-      return rows.reverse().map(function (m) { return { body: m.body, mine: m.sender_id === me, read: !!m.read_at, at: m.created_at }; });
+      return rows.reverse().map(function (m) { return { body: m.body, kind: m.media_kind, path: m.media_path, secs: m.media_secs, ok: m.media_ok, mine: m.sender_id === me, read: !!m.read_at, at: m.created_at }; });
     },
     prompts: async function () { return q(sb.from('prompts').select('*').eq('user_id', me).order('position')); },
     savePrompt: function (old, position, question, answer) {
@@ -158,6 +158,15 @@
       };
     },
     send: function (match, body) { return q(sb.from('messages').insert({ match_id: match, sender_id: me, body: body })); },
+    sendMedia: async function (match, kind, blob, secs) {
+      var ext = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg' }[blob.type];
+      if (!ext) { throw new Error(t('error')); }
+      var path = match + '/' + me + '/' + Date.now() + '.' + ext;
+      await q(sb.storage.from('chat-media').upload(path, blob, { contentType: blob.type, cacheControl: '3600' }));
+      await q(sb.from('messages').insert({ match_id: match, sender_id: me, body: '[' + kind + ']', media_kind: kind, media_path: path, media_secs: secs || null }));
+      if (kind === 'photo') { checkNow(); }
+    },
+    mediaUrl: async function (path) { return (await q(sb.storage.from('chat-media').createSignedUrl(path, 3600))).signedUrl; },
     block: function (id) { return q(sb.from('blocks').insert({ blocker_id: me, blocked_id: id })); },
     unblock: function (id) { return q(sb.from('blocks').delete().eq('blocker_id', me).eq('blocked_id', id)); },
     /* blocked profiles are hidden by the database, so only the date can be shown */

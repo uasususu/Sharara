@@ -35,7 +35,12 @@ VIEWS.chat = function (m) {
   page('<div class="chathead"><button class="plain" id="bk" aria-label="back">' + icon('back') + '</button><img class="av s" alt="" src="' + esc(p.thumb_url || 'icon.svg') + '">' +
     '<div style="flex:1"><b style="display:flex;align-items:center;gap:5px">' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? badge() : '') + '</b>' + (isLive(p) ? '<div class="muted" style="font-size:12px"><i class="live"></i>' + esc(t('activenow')) + '</div>' : '') + '</div>' +
     '<button class="plain" id="mo" aria-label="more">' + icon('more') + '</button></div>' +
-    '<div class="msgs" id="ms"></div><div class="composer chatbar"><input id="tx" maxlength="1000" placeholder="' + esc(t('type')) + '"><button class="btn hot round" id="sd" aria-label="send">' + icon('send', 'fill') + '</button></div>');
+    '<div class="msgs" id="ms"></div><div class="composer chatbar"><div class="cbox"><input id="tx" maxlength="1000" dir="auto" placeholder="' + esc(t('type')) + '">' +
+    '<div class="recline" id="rl" hidden><i></i><span id="rt">0:00</span></div><div class="cbar">' +
+    '<button type="button" class="cbtn" id="cp" aria-label="' + esc(t('m_photo')) + '">' + icon('plus') + '</button>' +
+    '<button type="button" class="cbtn" id="rx" aria-label="' + esc(t('m_cancel')) + '" hidden>' + icon('x') + '</button><span class="grow"></span>' +
+    '<button type="button" class="cbtn" id="mic" aria-label="' + esc(t('m_voice')) + '">' + icon('mic') + '</button>' +
+    '<button type="button" class="btn hot round" id="sd" aria-label="send">' + icon('send', 'fill') + '</button></div></div></div>');
   var seq = state.nav, last = null;
   function day(d) { var x = new Date(d); return x.toDateString() === new Date().toDateString() ? t('today') : x.toLocaleDateString(lang, { day: 'numeric', month: 'short' }); }
   var ck = 'chat:' + m.id, waiting = [], store = cache;
@@ -58,7 +63,13 @@ VIEWS.chat = function (m) {
     if (on && atEnd) { window.scrollTo(0, document.body.scrollHeight); }
   }
   var typer = api.typing(m.id, function () { showTyping(true); });
-  state.leave = function () { clearTimeout(quiet); typer.stop(); };
+  var rec = recorder(function (blob, secs) { sendFile('voice', blob, secs); }, function (s) {
+    if (seq !== state.nav) { return; }
+    var on_ = s !== null;
+    $('#tx').hidden = on_; $('#cp').hidden = on_; $('#mic').hidden = on_; $('#rl').hidden = !on_; $('#rx').hidden = !on_;
+    $('#rt').textContent = clock(s || 0) + ' / ' + clock(VOICE_MAX);
+  });
+  state.leave = function () { clearTimeout(quiet); typer.stop(); rec.end(); voiceStop(); };
   $('#tx').addEventListener('input', function () { if ($('#tx').value) { typer.ping(); } });
   async function load() {
     var list = await api.messages(m.id);
@@ -83,8 +94,9 @@ VIEWS.chat = function (m) {
       var start = !!sep || who !== !!x.mine;
       prev = head; who = !!x.mine;
       var meta = '<span class="msgmeta"><bdi>' + esc(new Date(x.at).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' })) + '</bdi>' + (x.mine ? (x.pending ? WAIT : x.read ? TICK2 : TICK) : '') + '</span>';
-      return sep + '<div class="bub' + (x.mine ? ' me' : '') + (start ? ' start' : '') + '"><div class="msg">' + (start ? TAIL : '') + '<span dir="auto">' + esc(x.body) + '</span>' + meta + '</div></div>';
+      return sep + '<div class="bub' + (x.mine ? ' me' : '') + (start ? ' start' : '') + '"><div class="msg">' + (start ? TAIL : '') + (x.kind ? mediaHtml(x) : '<span dir="auto">' + esc(x.body) + '</span>') + meta + '</div></div>';
     }).join('');
+    mediaBind($('#ms'));
     dots();
     if (first || atEnd) { window.scrollTo(0, document.body.scrollHeight); }
   }
@@ -111,7 +123,23 @@ VIEWS.chat = function (m) {
       draw((cache[ck] || []).concat(waiting));
     });
   }
-  on('#sd', send);
+  function sendFile(kind, blob, secs) {
+    var mine = { kind: kind, secs: secs, local: kind === 'photo' ? URL.createObjectURL(blob) : null, mine: true, ok: false, read: false, pending: true, at: new Date().toISOString() };
+    waiting.push(mine);
+    if (seq === state.nav) { draw((cache[ck] || []).concat(waiting)); window.scrollTo(0, document.body.scrollHeight); }
+    queue = queue.then(async function () {
+      var sent = await guard(async function () { await api.sendMedia(m.id, kind, blob, secs); });
+      var list = sent ? await api.messages(m.id).catch(function () { return null; }) : null;
+      waiting.splice(waiting.indexOf(mine), 1);
+      if (list) { cache[ck] = list; last = JSON.stringify(list); }
+      if (seq !== state.nav) { return; }
+      draw((cache[ck] || []).concat(waiting));
+    });
+  }
+  on('#sd', function () { if (rec.active()) { rec.send(); } else { send(); } });
+  on('#mic', function () { rec.start(); });
+  on('#rx', function () { rec.cancel(); });
+  on('#cp', function () { pickFile(false, function (b) { sendFile('photo', b); }, 150000); });
   $('#tx').addEventListener('keydown', function (e) { if (e.key === 'Enter') { send(); } });
   on('#bk', function () { go('chats'); });
   on('#mo', function () {

@@ -256,5 +256,12 @@ window.I18N.en={
  "nosongs": "No songs found",
  "sg_foryou": "Suggested for you",
  "sg_popular": "Popular on Sharara",
- "sg_trending": "Trending in Egypt"
+ "sg_trending": "Trending in Egypt",
+ "m_photo": "Photo",
+ "m_voice": "Voice note",
+ "m_cancel": "Cancel recording",
+ "m_wait": "Photo is being checked",
+ "m_removed": "Photo removed",
+ "m_gone": "No longer available",
+ "m_nomic": "Allow the microphone to record"
 };
