@@ -303,23 +303,14 @@ function bindSong(box, s) {
   on('.vinyl', function () { playSong(s.preview, card); }, box);
 }
 function songSheet(done) {
-  var s = sheet('<div class="spread"><h2>' + esc(t('picksong')) + '</h2>' + closeBtn() + '</div><input id="sq" type="search" maxlength="60" dir="auto" autocomplete="off" placeholder="' + esc(t('searchsong')) + '"><div class="row songfilter" id="xf">' + [['all', 'x_all'], ['explicit', 'x_yes'], ['clean', 'x_no']].map(function (k) { return '<button type="button" class="chip' + (k[0] === 'all' ? ' on' : '') + '" data-x="' + k[0] + '" aria-pressed="' + (k[0] === 'all') + '">' + esc(t(k[1])) + '</button>'; }).join('') + '</div><div class="songlist" id="sl"></div><button type="button" class="btn hot wide" id="su" disabled>' + esc(t('usesong')) + '</button><div id="sa"><div class="apple"><small>provided courtesy of iTunes</small></div></div>');
+  var s = sheet('<div class="spread"><h2>' + esc(t('picksong')) + '</h2>' + closeBtn() + '</div><input id="sq" type="search" maxlength="60" dir="auto" autocomplete="off" placeholder="' + esc(t('searchsong')) + '"><div class="songlist" id="sl"></div><button type="button" class="btn hot wide" id="su" disabled>' + esc(t('usesong')) + '</button><div id="sa"><div class="apple"><small>provided courtesy of iTunes</small></div></div>');
   var timer = null, asked = 0, found = [], picked = null;
   function note(text, pic) { $('#sl', s).innerHTML = (pic ? art(pic) : '') + '<p class="muted" style="text-align:center">' + esc(text) + '</p>'; }
-  var mode = 'all', shown = [];
-  on('[data-x]', function (b) {
-    mode = b.getAttribute('data-x');
-    $$('[data-x]', s).forEach(function (o) { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', o === b); });
-    if (shown.length) { stopSong(); list(shown); }
-  }, s);
-  function list(all) {
-    shown = all;
-    var groups = all.map(function (g) { return [g[0], g[1].filter(function (x) { return mode === 'all' || (mode === 'explicit') === !!x.x; })]; }).filter(function (g) { return g[1].length; });
+  function list(groups) {
     found = []; picked = null; $('#su', s).disabled = true; $('#sa', s).innerHTML = '<div class="apple"><small>provided courtesy of iTunes</small></div>';
     $('#sl', s).innerHTML = groups.map(function (g) {
       return (g[0] ? '<h4 class="songhead">' + esc(t(g[0])) + '</h4>' : '') + g[1].map(function (x) { var i = found.push(x) - 1; return '<button type="button" class="songopt" data-i="' + i + '"><img alt="" src="' + esc(x.art) + '"><span class="songtext"><b dir="auto">' + esc(x.t) + '</b><span class="artist">' + (x.x ? XBADGE : '') + '<bdi>' + esc(x.a) + '</bdi></span></span><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>'; }).join('');
     }).join('');
-    if (!found.length && all.length) { note(t('nosongs'), 'nosongs'); }
     on('.songopt', function (b) {
       picked = found[Number(b.getAttribute('data-i'))];
       $$('.songopt', s).forEach(function (o) { o.classList.toggle('on', o === b); });
@@ -338,11 +329,11 @@ function songSheet(done) {
   function showIdeas(n) { ideas.then(function (g) { if (n === asked && s.isConnected) { stopSong(); list(g); } }); }
   function search() {
     var term = $('#sq', s).value.trim(), n = ++asked;
-    if (term.length < 2) { shown = []; showIdeas(n); return; }
+    if (term.length < 2) { showIdeas(n); return; }
     api.searchSongs(term).then(function (rows) {
       if (n !== asked) { return; }
       stopSong();
-      if (!rows.length) { shown = []; picked = null; $('#su', s).disabled = true; note(t('nosongs'), 'nosongs'); return; }
+      if (!rows.length) { picked = null; $('#su', s).disabled = true; note(t('nosongs'), 'nosongs'); return; }
       list([['', rows]]);
     }).catch(function () { if (n === asked) { note(t('songwait')); } });
   }
