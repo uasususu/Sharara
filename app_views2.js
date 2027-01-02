@@ -23,7 +23,7 @@ VIEWS.likes = function () {
     if (seq !== state.nav) { return; }
     var tiles = d.blurs.slice(0, 6).map(function (b, i) {
       var pic = /^data:image\//.test(b || '') ? '<img class="blur" alt="" src="' + esc(b) + '">' : '<div class="blur">' + NOPHOTO + '</div>';
-      return '<button type="button" class="pcard locked">' + pic + (d.roses && d.roses[i] ? '<span class="rosetag">' + ROSE + '</span>' : '') + (d.notes && d.notes[i] ? '<span class="lnote" dir="auto">' + esc(d.notes[i]) + '</span>' : '') + '<span class="lockic">' + icon('lock') + '</span><span class="nm"></span><span class="lk">' + esc(t('likedyou')) + '</span></button>';
+      return '<button type="button" class="pcard locked">' + pic + (d.roses && d.roses[i] ? '<span class="rosetag">' + ROSE + '</span>' : '') + (d.notes && d.notes[i] ? '<span class="lnote locknote">' + icon('chat') + esc(t('hasnote')) + '</span>' : '') + '<span class="lockic">' + icon('lock') + '</span><span class="nm"></span><span class="lk">' + esc(t('likedyou')) + '</span></button>';
     }).join('');
     $('#list').innerHTML = !d.count ? empty('nolikes') : art('likes') + '<div class="card spread"><b>' + esc(t(d.count === 1 ? 'onelike' : 'manylikes', { n: d.count })) + '</b><button class="btn hot" id="un">' + esc(t('seewho')) + '</button></div><div class="grid">' + tiles + '</div>';
     on('#un,.locked', function () { sheet('<div class="spread"><h2>Premium</h2>' + closeBtn() + '</div>' + art('likes') + '<p class="center">' + esc(t('premiumtext')) + '</p>'); });

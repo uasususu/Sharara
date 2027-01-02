@@ -124,7 +124,7 @@ window.I18N.en={
  "senttab": "Sent",
  "sentsub": "Waiting for them to like you back",
  "nosent": "Nobody here yet. People you like or send a rose to will show up here.",
- "likedyou": "Liked you",
+ "hasnote": "Sent a note", "likedyou": "Liked you",
  "askabout": "Ask about {x}…",
  "activenow": "Active now",
  "today": "Today",
