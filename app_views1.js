@@ -348,8 +348,8 @@ function songSheet(done) {
   }, s);
 }
 
-function openPerson(p) {
-  var safe = safetyButtons(p, function () { go('discover'); });
+function openPerson(p, sent) {
+  var safe = safetyButtons(p, function () { go(sent ? 'likes' : 'discover'); });
   var TAB = '<svg viewBox="0 0 46 136" aria-hidden="true"><path d="M46 0C46 34 2 36 2 68s44 34 44 68z"/></svg>';
   var where = esc(cityName(p.city)) + (p.distance_km != null ? ' • <bdi>' + Math.max(1, Math.round(p.distance_km)) + ' ' + esc(t('km')) + '</bdi>' : '');
   var s = sheet('<div class="pv"><div data-ph><div class="skel pvskel"></div></div>' +
@@ -363,9 +363,11 @@ function openPerson(p) {
     '<button type="button" class="btn ghost wide notebtn" data-note>' + icon('chat') + esc(t('addnote')) + '</button>' +
     '<button type="button" class="btn ghost rosebtn wide" data-rose>' + ROSE + esc(t('roseL')) + '</button>' + safe.html + '</div>');
   $('.sheet', s).classList.add('profile');
+  /* already liked: look, report or block, nothing to send again */
+  if (sent) { $$('[data-a],[data-note],[data-rose]', s).forEach(function (x) { x.remove(); }); }
   safe.bind(s);
   /* a rose is limited, so it takes a press-and-hold */
-  lxHold($('[data-rose]', s), function () {
+  if (!sent) { lxHold($('[data-rose]', s), function () {
     var b = $('[data-rose]', s);
     b.disabled = true;
     guard(async function () {
@@ -376,7 +378,7 @@ function openPerson(p) {
       lxRose();
       setTimeout(function () { go('discover'); if (typeof r === 'string') { showMatch(r, p); } else { toast(t('rosesent')); } }, 700);
     }).then(function (ok) { if (!ok) { b.disabled = false; } });
-  });
+  }); }
   /* a like can carry a note about one photo or answer; it opens the chat if they like back */
   function writeNote(target) {
     var n = sheet('<div class="spread"><h2>' + esc(t('addnote')) + '</h2>' + closeBtn() + '</div><p class="muted">' + esc(t('notehint', { n: p.name })) + '</p><textarea id="nt" maxlength="200" rows="3" dir="auto"></textarea><button type="button" class="btn hot wide" id="ns">' + esc(t('sendlike')) + '</button>');
@@ -397,7 +399,7 @@ function openPerson(p) {
     p.interests = d.profile.interests || [];
     var pics = d.photos.map(function (x) { return '<img class="hero" loading="lazy" alt="" src="' + esc(x.url) + '">'; });
     $('[data-ph]', s).innerHTML = pics[0] || art('hello');
-    var BUB = '<button type="button" class="notetag" aria-label="' + esc(t('addnote')) + '">' + icon('chat') + '</button>';
+    var BUB = sent ? '' : '<button type="button" class="notetag" aria-label="' + esc(t('addnote')) + '">' + icon('chat') + '</button>';
     $('[data-more]', s).innerHTML = d.photos.slice(1).map(function (x, i) { return '<div class="shot" data-phid="' + esc(x.id) + '">' + pics[i + 1] + BUB + '</div>'; }).join('');
     $('[data-bio]', s).textContent = d.profile.bio || '';
     if (d.profile.song) { $('[data-song]', s).innerHTML = songCard(d.profile.song); bindSong($('[data-song]', s), d.profile.song); }

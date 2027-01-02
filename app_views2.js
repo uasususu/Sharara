@@ -2,8 +2,23 @@
 function empty(k) { return emptyArt(k === 'nolikes' ? 'likes' : k === 'nochats' ? 'chats' : 'calm', esc(t(k))); }
 
 VIEWS.likes = function () {
-  page('<h1>' + esc(t('likes')) + '</h1><div id="list">' + ('likes' in cache ? '' : skeletonHtml(1)) + '</div>', 'likes');
+  var tab = state.likesTab === 'sent' ? 'sent' : 'in';
+  function pill(k, label) { return '<button type="button" class="chip' + (tab === k ? ' on' : '') + '" data-lt="' + k + '" aria-pressed="' + (tab === k) + '">' + esc(t(label)) + '</button>'; }
+  page('<h1>' + esc(t('likes')) + '</h1><div class="seg likeseg">' + pill('in', 'likesyou') + pill('sent', 'senttab') + '</div><div id="list">' + ((tab === 'in' ? 'likes' : 'sent') in cache ? '' : skeletonHtml(1)) + '</div>', 'likes');
   var seq = state.nav;
+  on('[data-lt]', function (b) { state.likesTab = b.getAttribute('data-lt'); if (state.likesTab !== tab) { go('likes'); } });
+  if (tab === 'sent') {
+    guard(function () { return fresh('sent', api.sentLikes, function (list) {
+      if (seq !== state.nav) { return; }
+      $('#list').innerHTML = !list.length ? emptyArt('likes', esc(t('nosent'))) : '<p class="muted center sentsub">' + esc(t('sentsub')) + '</p><div class="grid">' + list.map(function (x, i) {
+        var p = x.person;
+        return '<button type="button" class="pcard sentcard" data-s="' + i + '"><img alt="" src="' + esc(p.thumb_url || 'icon.svg') + '"><span class="senttag' + (x.rose ? ' rose' : '') + '">' + (x.rose ? ROSE : icon('heart', 'fill')) + '</span>' +
+          '<span class="info"><b>' + esc(p.name) + ', ' + esc(p.age) + (p.is_verified ? badge() : '') + '</b>' + (x.note ? '<span class="sentnote" dir="auto">' + esc(x.note) + '</span>' : '') + '<span class="sentat">' + esc(ago(x.at)) + '</span></span></button>';
+      }).join('') + '</div>';
+      on('[data-s]', function (el) { openPerson(list[Number(el.getAttribute('data-s'))].person, true); });
+    }); });
+    return;
+  }
   guard(function () { return fresh('likes', api.likes, function (d) {
     if (seq !== state.nav) { return; }
     var tiles = d.blurs.slice(0, 6).map(function (b, i) {
@@ -150,7 +165,7 @@ VIEWS.chat = function (m) {
     lxHold($('#um', s), async function () {
       var b = $('#um', s);
       b.disabled = true;
-      if (await guard(function () { return api.unmatch(m.id); })) { forget(); s.remove(); go('chats'); toast(t('unmatched')); } else { b.disabled = false; }
+      if (await guard(function () { return api.unmatch(m.id, p.id); })) { forget(); s.remove(); go('chats'); toast(t('unmatched')); } else { b.disabled = false; }
     });
   });
 };
