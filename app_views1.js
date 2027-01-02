@@ -63,6 +63,9 @@ VIEWS.setup = function () {
     '<label>' + esc(t('showme')) + '</label>' + choice('sr', SAME_FAITH, m.same_religion === false ? 'any' : 'same') +
     '<label for="ht">' + esc(t('height')) + '</label><input id="ht" type="number" inputmode="numeric" min="130" max="230" placeholder="170" value="' + esc(m.height_cm || '') + '">' +
     '<label for="bi">' + esc(t('bio')) + '</label><textarea id="bi" rows="3" maxlength="300">' + esc(m.bio) + '</textarea><small class="count" id="bic">' + String(m.bio || '').length + '/300</small>' +
+    '<label for="wk">' + esc(t('workL')) + '</label><input id="wk" maxlength="60" dir="auto" placeholder="' + esc(t('workph')) + '" value="' + esc(m.work || '') + '">' +
+    '<label for="sy">' + esc(t('studyL')) + '</label><input id="sy" maxlength="60" dir="auto" placeholder="' + esc(t('studyph')) + '" value="' + esc(m.study || '') + '">' +
+    '<small class="muted">' + esc(t('workhint')) + '</small>' +
     '<label>' + esc(t('pick5')) + '</label><div class="picks" id="it">' + INTERESTS.map(function (k) { return '<button type="button" class="chip itag' + (picked.indexOf(k) >= 0 ? ' on' : '') + '" data-k="' + k + '" aria-pressed="' + (picked.indexOf(k) >= 0) + '">' + interestIcon(k) + esc(interestName(k)) + '</button>'; }).join('') + '</div>' +
     '<button class="btn wide" id="sv">' + esc(t('continue')) + '</button>' + (state.me ? '' : '<button class="btn link wide" id="so">' + esc(t('logout')) + '</button>'));
   on('#so', async function () { await guard(api.logout); state.user = null; go('auth'); });
@@ -79,7 +82,7 @@ VIEWS.setup = function () {
   });
   $('#bi').addEventListener('input', function () { $('#bic').textContent = this.value.length + '/300'; });
   on('#sv', async function (b) {
-    var d = { name: $('#nm').value.trim(), birthdate: $('#bd').value, city: $('#ct').value, bio: $('#bi').value.trim(),
+    var d = { name: $('#nm').value.trim(), birthdate: $('#bd').value, city: $('#ct').value, bio: $('#bi').value.trim(), work: $('#wk').value.trim() || null, study: $('#sy').value.trim() || null,
       interests: picked.slice(), gender: chosen('gn'), religion: chosen('rl'), same_religion: chosen('sr') === 'same',
       height_cm: $('#ht').value ? Number($('#ht').value) : null };
     var sk = chosen('sk');
@@ -91,7 +94,10 @@ VIEWS.setup = function () {
     if (!sk) { bad.push('#sk'); }
     if (!d.religion) { bad.push('#rl'); }
     if (d.height_cm !== null && !(d.height_cm >= 130 && d.height_cm <= 230 && d.height_cm % 1 === 0)) { bad.push('#ht'); }
+    var LINK = /@|https?:|www\.|\.(com|net|org|me)([^a-z]|$)|[0-9]{7,}/i;
+    var links = [['#wk', d.work], ['#sy', d.study]].filter(function (x) { return LINK.test(x[1] || ''); }).map(function (x) { return x[0]; });
     if (bad.length) { lxShake(bad); toast(t('fill')); return; }
+    if (links.length) { lxShake(links); toast(t('nolinks')); return; }
     if (ageFrom(d.birthdate) < 18) { lxShake('#bd'); toast(t('underage')); return; }
     if (!state.me && !(ageFrom(d.birthdate) <= 100)) { lxShake('#bd'); toast(t('badyear')); return; }
     d.interested_in = seekingList(sk);
@@ -358,7 +364,7 @@ function openPerson(p, sent) {
     '<button type="button" class="pvtab right heart" data-a="like" aria-label="' + esc(t('like')) + '">' + TAB + '<span>' + icon('heart', 'fill') + '</span></button>' +
     '<div class="pvinfo">' + (p.distance_km != null && p.distance_km <= 10 ? '<span class="pvnear">' + esc(t('nearby')) + '</span>' : '') +
     '<h2><span>' + esc(p.name) + ', ' + esc(p.age) + '</span>' + (p.is_verified ? badge() : '') + '</h2>' +
-    '<div class="pvwhere">' + icon('pin') + '<span>' + where + '</span></div><div class="pvchips"><span data-facts></span><span data-int></span></div></div></div>' +
+    '<div class="pvwhere">' + icon('pin') + '<span>' + where + '</span></div><div data-ws></div><div class="pvchips"><span data-facts></span><span data-int></span></div></div></div>' +
     '<div class="pvmore"><div data-song></div><p data-bio></p><div data-pr></div><div data-more></div>' +
     '<button type="button" class="btn ghost wide notebtn" data-note>' + icon('chat') + esc(t('addnote')) + '</button>' +
     '<button type="button" class="btn ghost rosebtn wide" data-rose>' + ROSE + esc(t('roseL')) + '</button>' + safe.html + '</div>');
@@ -403,6 +409,7 @@ function openPerson(p, sent) {
     $('[data-more]', s).innerHTML = d.photos.slice(1).map(function (x, i) { return '<div class="shot" data-phid="' + esc(x.id) + '">' + pics[i + 1] + BUB + '</div>'; }).join('');
     $('[data-bio]', s).textContent = d.profile.bio || '';
     if (d.profile.song) { $('[data-song]', s).innerHTML = songCard(d.profile.song); bindSong($('[data-song]', s), d.profile.song); }
+    $('[data-ws]', s).innerHTML = ['work', 'study'].map(function (k) { return d.profile[k] ? '<div class="pvwhere">' + icon(k) + '<span><bdi>' + esc(d.profile[k]) + '</bdi></span></div>' : ''; }).join('');
     $('[data-facts]', s).innerHTML = factTags(d.profile);
     $('[data-int]', s).innerHTML = interestTags(p.interests);
     $('[data-pr]', s).innerHTML = (d.prompts || []).map(promptHtml).join('');

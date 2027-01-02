@@ -51,7 +51,7 @@
     },
     /* age, photo and verified status are filled in by the database. Birthdate can only be set once. */
     async saveMe(d) {
-      var prof = { name: d.name, city: d.city, bio: d.bio, interests: d.interests, religion: d.religion, height_cm: d.height_cm };
+      var prof = { name: d.name, city: d.city, bio: d.bio, work: d.work, study: d.study, interests: d.interests, religion: d.religion, height_cm: d.height_cm };
       var has = await q(sb.from('profiles').select('id').eq('id', me).maybeSingle());
       await q(has ? sb.from('profiles').update(prof).eq('id', me) : sb.from('profiles').insert(Object.assign({ id: me }, prof)));
       var priv = await q(sb.from('profile_private').select('user_id').eq('user_id', me).maybeSingle());
