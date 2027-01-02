@@ -165,7 +165,7 @@ VIEWS.chat = function (m) {
     lxHold($('#um', s), async function () {
       var b = $('#um', s);
       b.disabled = true;
-      if (await guard(function () { return api.unmatch(m.id, p.id); })) { forget(); s.remove(); go('chats'); toast(t('unmatched')); } else { b.disabled = false; }
+      if (await guard(function () { return api.unmatch(m.id); })) { forget(); s.remove(); go('chats'); toast(t('unmatched')); } else { b.disabled = false; }
     });
   });
 };

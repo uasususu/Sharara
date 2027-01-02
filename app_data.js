@@ -112,14 +112,13 @@
       var total = await q(sb.rpc('get_likes_count'));
       return { count: total, blurs: rows.map(function (r) { return r.blur_data; }), roses: rows.map(function (r) { return !!r.is_rose; }), notes: rows.map(function (r) { return r.note || ''; }) };
     },
-    /* who you've liked and are still waiting on: matches, passes and unmatches drop out */
+    /* who you've liked and are still waiting on: matches and passes drop out (the database records a pass on unmatch) */
     async sentLikes() {
       var rows = await q(sb.from('likes').select('liked_id,kind,comment,created_at').eq('liker_id', me).order('created_at', { ascending: false }).limit(200));
       if (!rows.length) { return []; }
       var gone = {};
       (await q(sb.from('matches').select('*').or('user_a.eq.' + me + ',user_b.eq.' + me))).forEach(function (m) { gone[m.user_a === me ? m.user_b : m.user_a] = true; });
       (await q(sb.from('passes').select('passed_id').eq('user_id', me))).forEach(function (x) { gone[x.passed_id] = true; });
-      (await q(sb.from('notifications').select('actor_id').eq('user_id', me).eq('type', 'unmatch'))).forEach(function (x) { gone[x.actor_id] = true; });
       var p = await profilesById(rows.map(function (r) { return r.liked_id; }).filter(function (id) { return !gone[id]; }));
       return rows.filter(function (r) { return p[r.liked_id] && !gone[r.liked_id]; }).map(function (r) { return { person: p[r.liked_id], rose: r.kind === 'rose', note: r.comment || '', at: r.created_at }; });
     },
@@ -152,11 +151,7 @@
     setMainPhoto: function (id) { return q(sb.rpc('set_main_photo', { p_photo: id })); },
     setLocation: function (lng, lat) { return q(sb.rpc('set_my_location', { lng: lng, lat: lat })); },
     clearLocation: function () { return q(sb.rpc('clear_my_location')); },
-    unmatch: async function (match, id) {
-      await q(sb.from('matches').delete().eq('id', match));
-      try { await q(sb.from('passes').insert({ user_id: me, passed_id: id })); } catch (e) { /* already there */ }
-      return true;
-    },
+    unmatch: function (match) { return q(sb.from('matches').delete().eq('id', match)); },
     isAdmin: function () { return q(sb.rpc('is_admin')); },
     adminReports: async function () { return await q(sb.rpc('admin_reports')) || []; },
     adminResolve: function (id, suspend) { return q(sb.rpc('admin_resolve', { p_id: id, p_suspend: suspend })); },
